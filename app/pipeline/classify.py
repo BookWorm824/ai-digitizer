@@ -1445,8 +1445,11 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
         # Running-stitch weight by drawn width (research: running_stitch.md): thin lines get
         # two even passes; lines from 0.8 mm (or any line on pile, where runs sink) get four:
         # out once and back as a bean, which reads as a bold line without a skinny satin.
+        # (from 0.6 mm: a line drawn that wide, a bear's muzzle or mouth at cap size, sewn as
+        # two plain passes almost disappears beside the satin outline; training session
+        # "Line art at left chest": inner lines and details are double or triple runs)
         if bold is None:
-            bold = width >= rules["line_bold_mm"] or rules.get("knockdown", False)
+            bold = width >= min(rules["line_bold_mm"], BEAN_FROM_MM) or rules.get("knockdown", False)
         # Lines drawn about a millimetre wide or more are satin, as in production files
         # (measured with tools/study.py: satin from about 1 mm, almost no bean): each line
         # of the web is a narrow satin over its own running-stitch underlay, the whole web
@@ -1942,6 +1945,7 @@ def _drop_specks(objects: list) -> int:
 
 
 ROW_SIDE_OVERLAP = 0.35  # pieces overlapping sideways more than this share are not a row
+BEAN_FROM_MM = 0.6        # line art drawn this wide is a bean (triple) run, not two passes
 OUTLINE_BOLD_MM = 0.5     # a line outlining other colors is satin from this drawn width
 OUTLINE_INNER_SHARE = 0.6 # ... unless this much of the line lies inside another color's shape
 OUTLINE_FILLS_SHARE = 0.5 # ... when other colors fill this share of what it encloses
