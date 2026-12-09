@@ -32,6 +32,7 @@ from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.ops import substring, unary_union, voronoi_diagram
 from shapely.prepared import prep
 
+from . import turning
 from .classify import column_rails
 from .linenet import route_points
 from .common import canvas_for, dist, polygons_of, save_debug
@@ -483,7 +484,7 @@ def _row_xs(a: float, b: float, i: int, length: float, rng=None, jitter: float =
 
 
 def _section_points(sec: list, top_first: bool, left_first: bool, length: float,
-                    rng=None, jitter: float = 0.0, inside=None) -> list:
+                    rng=None, jitter: float = 0.0, inside=None, xs_fn=None) -> list:
     """Needle points for a section, back and forth along its rows. The step from one row to
     the next is normally one stitch. Where the next row begins far along from where this
     one ended (the shape steps in or out, or widely spaced underlay rows straddle a notch)
@@ -493,7 +494,7 @@ def _section_points(sec: list, top_first: bool, left_first: bool, length: float,
     pts, left = [], left_first
     prev = None                                    # (y, a, b) of the row before
     for i, y, a, b in rows:
-        xs = _row_xs(a, b, i, length, rng, jitter)
+        xs = xs_fn(a, b, i, y) if xs_fn is not None else _row_xs(a, b, i, length, rng, jitter)
         if not left:
             xs = xs[::-1]
         if prev is not None and pts:
@@ -814,11 +815,23 @@ def fill_segments(poly: Polygon, angle_deg: float, spacing: float, length: float
                   start=None, travel_step: float = 2.5,
                   extend: float = 0.0, rng=None, jitter: float = 0.0,
                   ragged: float = 0.0, light: bool = False,
-                  search: bool = True) -> list[list[tuple[float, float]]]:
+                  search: bool = True, frame=None) -> list[list[tuple[float, float]]]:
     """Fill a polygon with rows at the given angle. Returns one or more thread segments.
     With `rng`: random needle placement (`jitter`) and row ends cut back at random by up to
-    `ragged` mm, so the fill has a soft, uneven edge (foliage, fur, grass)."""
+    `ragged` mm, so the fill has a soft, uneven edge (foliage, fur, grass).
+    With `frame` (a turning.Frame): the rows bend with the shape. The work is done in the
+    frame (along and across its guide curve), `angle_deg` measured there, and every point is
+    mapped back at the end."""
+    if frame is not None:
+        if start is not None:
+            start = tuple(frame.fwd([start])[0])
+        poly = frame.to_poly(poly)
     rot = affinity.rotate(poly, -angle_deg, origin=(0, 0))
+    xs_fn = None
+    if frame is not None and abs(angle_deg) < 1e-6 and rng is None:
+        # rows along the guide: needle points a stitch apart as sewn, not along the guide
+        def xs_fn(a, b, i, y):
+            return frame.row_xs(a, b, i, y, length, STAGGER)
     rows = _rows(rot, spacing, extend)
     if rng is not None and ragged > 0:
         rows = [(i, y, [(a + rng.uniform(0, ragged), b - rng.uniform(0, ragged))
@@ -861,7 +874,7 @@ def fill_segments(poly: Polygon, angle_deg: float, spacing: float, length: float
                         break
                 _, s, top, left = min(options)
             todo.remove(s)
-            pts = _section_points(sections[s], top, left, length, rng, jitter, inside)
+            pts = _section_points(sections[s], top, left, length, rng, jitter, inside, xs_fn)
             if seg:
                 walk = _travel(seg[-1], pts[0], inside, router, travel_step)
                 if walk is None:
@@ -899,7 +912,10 @@ def fill_segments(poly: Polygon, angle_deg: float, spacing: float, length: float
                 break
     segments = found[0]
     # rotate back
-    return [[(x * ca - y * sa, x * sa + y * ca) for x, y in sg] for sg in segments if len(sg) > 1]
+    out = [[(x * ca - y * sa, x * sa + y * ca) for x, y in sg] for sg in segments if len(sg) > 1]
+    if frame is not None:
+        out = [frame.back_path(sg, length) for sg in out]
+    return out
 
 
 class Cut(list):
@@ -962,6 +978,12 @@ def stitch_fill(obj: dict, rules: dict, angle_deg: float) -> list:
     cover = prep(poly.buffer(INSIDE_TOL_MM + extend))
     router = _Router(poly, cover)
     segments: list = []
+    # A long, bending shape gets rows that bend with it (training session "Turning fills");
+    # a shape given its own angle (a row of lettering, a texture) keeps it.
+    frame = None
+    if (rules.get("turning_fill", True) and obj.get("angle") is None
+            and obj.get("text_row") is None and obj.get("seq") is None):
+        frame = turning.frame_for(poly)
     if rules.get("underlay"):
         inset = poly.buffer(-rules["underlay_inset_mm"])
         wide_enough = [p for p in polygons_of(inset)
@@ -971,8 +993,17 @@ def stitch_fill(obj: dict, rules: dict, angle_deg: float) -> list:
         if rules.get("underlay_spacing_mm"):
             for part in wide_enough:
                 start = segments[-1][-1] if segments else None
-                under = fill_segments(part, angle_deg + 90.0, rules["underlay_spacing_mm"],
-                                      rules["fill_stitch_mm"], start)
+                under = None
+                if frame is not None:
+                    # across the bent rows, as the straight underlay lies across straight ones
+                    try:
+                        under = fill_segments(part, 90.0, rules["underlay_spacing_mm"],
+                                              rules["fill_stitch_mm"], start, frame=frame)
+                    except Exception:   # noqa: BLE001 - fall back to straight underlay
+                        under = None
+                if under is None:
+                    under = fill_segments(part, angle_deg + 90.0, rules["underlay_spacing_mm"],
+                                          rules["fill_stitch_mm"], start)
                 _append(segments, under, cover, router)
     start = segments[-1][-1] if segments else None
     def rows_at(angle, search):
@@ -1003,6 +1034,22 @@ def stitch_fill(obj: dict, rules: dict, angle_deg: float) -> list:
         searched = rows_at(best_angle, True)
         if searched and len(searched) < len(top):
             top = searched
+    if frame is not None:
+        # rows along the guide: parallel offsets of it, evenly spaced on both sides of the bend
+        def turned_rows(search):
+            try:
+                return fill_segments(poly, 0.0, rules["fill_spacing_mm"] * ROW_SHARE,
+                                     rules["fill_stitch_mm"], start, extend=extend,
+                                     search=search, frame=frame)
+            except Exception:   # noqa: BLE001 - keep the straight rows
+                return []
+        turned = turned_rows(False)
+        if len(turned) > 1:
+            searched = turned_rows(True)
+            if searched and len(searched) < len(turned):
+                turned = searched
+        if turned and len(turned) <= len(top):
+            top = turned
     _append(segments, top, cover, router, top=True)
     if obj.get("edge") and segments:
         _outline(segments, poly, rules)

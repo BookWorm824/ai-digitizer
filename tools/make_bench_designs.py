@@ -14,6 +14,8 @@ holding its words for the lettering check. Existing files are left alone unless 
   small_text        a business-card style design: name, tagline, phone, small icons
   gradient_sunset   a sunset scene with smooth shading and a palm silhouette
   line_icon         a thin-line coffee cup icon with steam, single line weight
+  rainbow_swoosh    curved colour bands (a rainbow arch) and a tapered swoosh
+  fish_bands        a simple fish: long wavy colour bands along a bending body, fins, spots
 """
 
 from __future__ import annotations
@@ -149,7 +151,57 @@ def line_icon():
     return img, []
 
 
+def rainbow_swoosh():
+    img = Image.new("RGB", (W, H), "white")
+    d = ImageDraw.Draw(img)
+    cx, cy = W // 2, 860
+    bands = [(220, 50, 50), (245, 150, 30), (250, 210, 40), (60, 160, 80), (40, 110, 190)]
+    for k, col in enumerate(bands):                                   # rainbow arch bands
+        r = 640 - k * 85
+        d.pieslice((cx - r, cy - r, cx + r, cy + r), 180, 360, fill=col)
+    d.pieslice((cx - 215, cy - 215, cx + 215, cy + 215), 180, 360, fill="white")
+    # a swoosh under it: a tapered curving band
+    top = [(200 + t * 12, 1000 - 120 * math.sin(t / 100 * math.pi * 1.1)) for t in range(101)]
+    bot = [(200 + t * 12, 1000 - 120 * math.sin(t / 100 * math.pi * 1.1)
+            + 10 + 60 * math.sin(t / 100 * math.pi)) for t in range(101)]
+    d.polygon(top + bot[::-1], fill=(30, 40, 90))
+    return img, []
+
+
+def fish_bands():
+    img = Image.new("RGB", (W, H), "white")
+    d = ImageDraw.Draw(img)
+    x0, x1, mid = 180, 1420, 600
+
+    def body(t):                     # half height of the body along its length (t 0..1)
+        return 230 * math.sin(math.pi * min(max(t, 0.0), 1.0) ** 0.8)
+
+    xs = [x0 + (x1 - x0) * i / 200 for i in range(201)]
+    ts = [(x - x0) / (x1 - x0) for x in xs]
+    bend = [40 * math.sin(math.pi * t * 1.5) for t in ts]           # the body bends a little
+    edges = []
+    for share, wave in ((-1.0, 0), (-0.25, 14), (0.15, 12), (0.45, 10), (1.0, 0)):
+        edges.append([(x, mid + b + share * body(t) + wave * math.sin(t * 9))
+                      for x, t, b in zip(xs, ts, bend)])
+    cols = [(50, 140, 60), (200, 40, 40), (245, 200, 50), (245, 245, 235)]
+    d.polygon([(x1 - 30, mid + bend[-1]), (x1 + 160, mid - 150), (x1 + 160, mid + 150)],
+              fill=(210, 160, 50))                                     # tail
+    for k, col in enumerate(cols):                                     # colour bands
+        d.polygon(edges[k] + edges[k + 1][::-1], fill=col)
+    for fx, up in ((620, -1), (900, 1), (1100, 1)):                    # fins
+        y = mid + bend[int((fx - x0) / (x1 - x0) * 200)] + up * 0.92 * body((fx - x0) / (x1 - x0))
+        d.polygon([(fx - 70, y), (fx + 60, y), (fx + 20, y + up * 110)], fill=(210, 160, 50))
+    for k in range(9):                                                 # spots on the back
+        sx = 520 + k * 85
+        sy = mid + bend[int((sx - x0) / (x1 - x0) * 200)] - 0.62 * body((sx - x0) / (x1 - x0))
+        d.ellipse((sx - 14, sy - 14, sx + 14, sy + 14), fill=(20, 20, 20))
+    d.ellipse((300, mid - 60, 350, mid - 10), fill=(20, 20, 20))       # eye
+    return img, []
+
+
 DESIGNS = {
+    "rainbow_swoosh": rainbow_swoosh,
+    "fish_bands": fish_bands,
     "script_bakery": script_bakery,
     "varsity_outline": varsity_outline,
     "mascot_bear": mascot_bear,
