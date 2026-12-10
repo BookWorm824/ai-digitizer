@@ -74,6 +74,16 @@ def sew_minutes(plan: dict, rules: dict) -> int:
     return max(1, round(m))
 
 
+def _owned_threads() -> dict:
+    """The user's "Threads I own" lists (empty when she hasn't made any, or in tests)."""
+    try:
+        from .. import settings                     # noqa: PLC0415
+        owned = settings.load().get("owned_threads") or {}
+        return owned if isinstance(owned, dict) else {}
+    except Exception:  # noqa: BLE001 - a broken settings file mustn't stop a design
+        return {}
+
+
 def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                  fit_w_mm: float = 88.9, fit_h_mm: float = 88.9, fabric_id: str = "tshirt",
                  max_colors: int | None = None, overrides: dict | None = None,
@@ -283,6 +293,7 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
             check["status"] = "red"
 
     w, h = check["width_mm"], check["height_mm"]
+    owned = _owned_threads()
     result = {
         "name": name,
         "stats": {
@@ -316,9 +327,10 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                    "stabilizer": (made or {}).get("stabilizer") or fabric["stabilizer"],
                    "notes": fabric.get("notes", [])},
         "colors": [{"hex": hex_of(b["rgb"]), "label": b.get("label"),
-                    "threads": None if b.get("label") else threads.match_all(b["rgb"]),
+                    "threads": None if b.get("label") else threads.match_all(b["rgb"], owned),
                     "stitches": sum(len(s) for s in b["segments"])} for b in plan["blocks"]],
-        "areas": edits_stage.areas(classified["objects"], palette, classified.get("rows")),
+        "areas": edits_stage.areas(classified["objects"], palette, classified.get("rows"), rules),
+        "edit_notes": classified.get("edit_notes", []),
         "ai_digitize": ai_info,
         "lettering": {"rows": len(classified.get("rows", [])),
                       "retyped": sum(1 for r in classified.get("rows", []) if r.get("text")),

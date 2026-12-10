@@ -271,7 +271,7 @@ label.check input { width: 22px; height: 22px; flex: none; }
 .extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 20px 0 6px; }
 #extraLinks { display: contents; }
 .brandRow { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.brandRow select { font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
+.brandRow select, #ownBrand { font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
 .sewNotes { padding-left: 22px; }
 .sewNotes li { margin-bottom: 4px; }
 .threadOrder { list-style: none; padding: 0; display: grid; gap: 8px; counter-reset: none; }
@@ -432,3 +432,61 @@ body.noOrder .orderPanel { display: none; }
 .rulerAlt { margin: 6px 0 14px; color: var(--muted); }
 .rulerAlt summary { cursor: pointer; }
 .rulerAlt input { width: 90px; margin: 0 6px; }
+
+/* ── the click card ── */
+.areaMenu { width: 300px; gap: 8px; }
+.areaMenu .cardHead { display: flex; align-items: center; justify-content: space-between; }
+.areaMenu .close { min-height: 0; padding: 0 8px; border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); }
+.cardNow { margin: -4px 0 2px; font-size: 13.5px; color: var(--muted); }
+.cardLabel { font-size: 12.5px; font-weight: 600; letter-spacing: .3px; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+.looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.areaMenu .looks button { display: grid; gap: 0; min-height: 0; padding: 7px 9px; text-align: left; border-radius: 10px; }
+.looks button b { font-size: 14.5px; font-weight: 600; }
+.looks button small { font-size: 12px; color: var(--muted); }
+.looks button.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.looks button:disabled { opacity: .45; cursor: not-allowed; }
+.cardWhy { margin: 0; padding: 6px 10px 6px 24px; border-radius: 10px; background: var(--paper); font-size: 12.5px; color: var(--muted); }
+.cardWhy li { margin: 2px 0; }
+.cardRow { display: grid; gap: 4px; }
+.cardChips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.areaMenu .cardChips .chip { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); }
+.areaMenu .cardChips .chip.on { box-shadow: 0 0 0 2px var(--accent); }
+.areaMenu .cardChips .other { min-height: 0; padding: 5px 10px; font-size: 14px; }
+.areaMenu #areaAuto { align-self: flex-start; padding: 2px 0; min-height: 0; }
+
+/* ── turning the stitches ── */
+.turnLayer { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; overflow: visible; }
+.turnLayer .turnArea { fill: rgba(255, 255, 255, .55); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
+.turnLayer .turnRows line { stroke: var(--accent); stroke-width: 1.4; opacity: .75; }
+.turnLayer .turnAxis { stroke: #2b2433; stroke-width: 2.5; }
+.turnLayer .turnHandle { fill: #fff; stroke: var(--accent); stroke-width: 3; cursor: grab; pointer-events: all; }
+.turnBar {
+  position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 6; display: flex; gap: 10px;
+  align-items: center; padding: 8px 12px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-lift);
+  border: 1px solid var(--line); font-size: 14.5px; white-space: nowrap;
+}
+.turnBar[hidden] { display: none; }
+.turnBar button { min-height: 36px; padding: 6px 14px; }
+.stage.turning canvas { cursor: default; }
+
+/* ── problems list, clean-up, density warning ── */
+.messages li.red { color: var(--red); }
+.messages .fixes button.show { border-color: var(--accent); color: var(--accent); }
+.cleanBox { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tinyPanel { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); font-size: 15px; }
+.tinySizes { display: flex; gap: 6px; }
+.tinySizes button { min-height: 36px; padding: 6px 12px; }
+.tinySizes button.on { border-color: var(--accent); background: var(--accent-soft); }
+.tinyPanel .row { display: flex; gap: 10px; align-items: center; }
+.hint.warnText { color: var(--yellow); font-weight: 600; }
+.turnWarn { display: block; color: var(--yellow); font-size: 12.5px; white-space: normal; max-width: 330px; }
+#ownText { width: 100%; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); resize: vertical; }
+.ownSwatches { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.ownSwatches .sw { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0,0,0,.15); }
+.tip { position: fixed; z-index: 60; max-width: 320px; padding: 12px 14px; border-radius: 12px; background: #2b2233; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 14.5px; }
+.tip p { margin: 0 0 10px; line-height: 1.4; }
+.tip .row { display: flex; gap: 12px; align-items: center; }
+.tip .link { color: #e9d9f2; }
+.quiet.toggle.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.statusBar .delta { color: #bfe8cf; font-weight: 600; }
+.statusBar .delta.up { color: #ffd98a; }

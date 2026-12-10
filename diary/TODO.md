@@ -4,14 +4,16 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-10 (evening, rest of Step 1 started)
+Last updated: 2026-12-10 (late evening, Step 2 done, not pushed)
 
 ## Waiting on Lauren
+- Say "Push it" for Step 2 when ready. After the update, try: click a part (card), Turn the
+  stitches, Design > Remove tiny pieces, the "Realistic" button, and Settings > Threads I own
+  (type the numbers of the threads on your shelf).
 - Try the new program window: close the app, run `start.bat` once (it makes a desktop and
   Start Menu icon), and say what feels wrong or missing.
-- Say "Push it" for the rest of Step 1. After it is pushed and updated, try dragging a
-  picture in from File Explorer (the program window itself wasn't tested with a real drag),
-  and do View > Make Actual size exact once.
+- Run `start.bat` to update, then try dragging a picture in from File Explorer (the program
+  window itself wasn't tested with a real drag) and do View > Make Actual size exact once.
 
 ## To do
 - [ ] **In progress 12-10 - the big goal** (Lauren: "build this out to the ultimate digitizer
@@ -28,10 +30,19 @@ Last updated: 2026-12-10 (evening, rest of Step 1 started)
       - Fast changes: 5.5 s instead of 18-22 s at 10 in.
       Still to do in Step 1: redo, autosave and crash recovery, trims and sewing time in
       the status bar, drag and drop from Explorer, screen ruler for exact Actual size.
-      Lauren: "Keep going with the rest of Step 1". **Done 12-10 evening, not pushed:** all
+      Lauren: "Keep going with the rest of Step 1". **Done and pushed 12-10 evening (34100e9, "Push it"):** all
       five (undo/redo, saving and "pick up where you left off" with a crash notice, trims
       and sewing time, drag and drop, the bank-card size check with inch rulers).
-      Step 1 is finished once pushed. Next is Step 2 in ROADMAP.md, when Lauren says.
+      Step 1 is finished. Next is Step 2 in ROADMAP.md, when Lauren says.
+      **In progress 12-10 evening: Step 2** (Lauren: "Start Step 2"): the click card
+      (stitch look, turn the stitches, colour / merge, back to automatic), tidy sewing
+      order, remove tiny pieces with a preview, problems list with Fix it, live cost,
+      realistic view on/off, first-use tips.
+      **Done 12-10 late evening (committed, NOT pushed; push when Lauren says):** all of
+      it, plus "Show me" on problems, a thread-piling-up check measured against her
+      production files, the softer/denser warning, and "Threads I own" in Settings.
+      Still open in Step 2: a whole-design "use one thread for both" (today it's in the
+      click card's colour row).
 - [ ] **In progress 12-10** (Lauren: "send out agents to reddit, fb, ig etc to see what
       embroidery people and digitizers biggest complaints are that use these programs and
       wish items are"). Three helpers: Reddit; Facebook/Instagram (read only); forums and
@@ -48,6 +59,10 @@ Last updated: 2026-12-10 (evening, rest of Step 1 started)
       Also to study: embroiderylegacy.com digitizing and Design Doodler pages.
       Lauren: "build this more as computer software rather than web based" - its own
       program window, desktop icon, menus and toolbars like Wilcom/Hatch, not a browser tab.
+- [ ] Thread piling up (new check, 12-10): varsity_outline at 10 in has 2 small spots about
+      11 layers deep and mascot_bear at 10 in one about 9 (Lauren's production files never
+      reach 9). Find what stacks there (satin ends or crossings) and thin it.
+- [ ] From Step 2 training: touching filled areas' stitch angles at least 45 degrees apart.
 - [ ] Ideas from Wilcom (12-10, ranked; see that day's diary entry):
   - [ ] Contour / offset / spiral fills with even density (also an EmbroideryTrace idea).
   - [ ] Pull compensation per side: less where a side lies over an earlier fill.

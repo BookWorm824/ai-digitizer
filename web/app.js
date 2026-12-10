@@ -104,6 +104,7 @@ const state = {
   result: null,
   machine: remembered('machine', 'brother'),
   brand: remembered('brand', ''),   // thread brand shown on the Download screen
+  plain: remembered('plainView', '') === '1',   // realistic view off: plain stitch lines
   edits: [],                // the user's own changes, made by clicking the preview
   past: [],                 // undo: the settings before each change on the Stitches screen
   future: [],               // redo: changes that were undone
@@ -630,17 +631,21 @@ function showResult() {
   const ul = $('#messages');
   ul.innerHTML = '';
   for (const m of r.check.messages) {
-    const li = el('li', '', m.text);
-    if (m.fixes && m.fixes.length) {
-      const row = el('div', 'fixes');
-      for (const fix of m.fixes) {
-        const b = el('button', '', fix.label);
-        b.type = 'button';
-        b.addEventListener('click', () => applyFix(fix.set, fix.label));
-        row.append(b);
-      }
-      li.append(row);
+    const li = el('li', m.level === 'red' ? 'red' : '', m.text);
+    const row = el('div', 'fixes');
+    if (m.spots && m.spots.length) {
+      const b = el('button', 'show', 'Show me');
+      b.type = 'button';
+      b.addEventListener('click', () => zoomTo(m.spots));
+      row.append(b);
     }
+    for (const fix of m.fixes || []) {
+      const b = el('button', '', fix.label);
+      b.type = 'button';
+      b.addEventListener('click', () => applyFix(fix.set, fix.label));
+      row.append(b);
+    }
+    if (row.children.length) li.append(row);
     ul.append(li);
   }
 
@@ -670,14 +675,20 @@ function showResult() {
   $('#smaller').disabled = sizeNow <= (r.project ? 1.5 : 0.75);
   $('#bigger').disabled = sizeNow >= (!r.project ? 12 : r.project.type === 'pillowpanel' ? 18 : 7);
   $('#density').value = String(r.density);
+  renderDensityHint(r.density);
   $('#insideRow').hidden = !r.inside.present;
   $('#insideBox').checked = r.inside.sewn;
+  dropFailedEdits(r);
+  renderDelta(r);
+  $('#tinyPanel').hidden = true;
+  state.marks = null;
   renderUndo();
   renderLettering(r);
   renderAiHelp(r);
   renderThreadChips();
   if (state.focus != null && !(r.colors[state.focus])) state.focus = null;
   draw();
+  setTimeout(() => { if (!$('#stage').hidden && $('#preview').offsetParent) showTip('stitches', $('#preview')); }, 400);
   renderDownload();
   saveProject();
 }
@@ -718,6 +729,7 @@ function clearHistory() {
 
 // Make a change (`fn` sets the new choices) that Undo can take back, then stitch again.
 function change(label, fn) {
+  noteBefore(label);
   state.past.push(snapshot(label));
   if (state.past.length > HISTORY_MAX) state.past.shift();
   state.future = [];
@@ -730,6 +742,7 @@ function undo() {
   if (!s) return;
   state.future.push(snapshot(s.label));
   restore(s);
+  noteBefore(`Undo ${s.label.toLowerCase()}`);
   toast(`Undone: ${s.label}`);
   startJob(true);
 }
@@ -739,8 +752,58 @@ function redo() {
   if (!s) return;
   state.past.push(snapshot(s.label));
   restore(s);
+  noteBefore(s.label);
   toast(`Done again: ${s.label}`);
   startJob(true);
+}
+
+// A change the engine couldn't make (satin asked for on a shape that won't make columns):
+// say why, and take it off the list so Undo doesn't have a do-nothing step.
+function dropFailedEdits(r) {
+  const notes = r.edit_notes || [];
+  if (!notes.length) return;
+  toast(notes[notes.length - 1].text, [], 8000);
+  const bad = new Set(notes.map((n) => n.index));
+  const before = JSON.stringify(state.edits);
+  state.edits = state.edits.filter((_, i) => !bad.has(i));
+  const last = state.past[state.past.length - 1];
+  if (last && JSON.stringify(last.edits) === JSON.stringify(state.edits) && before !== JSON.stringify(state.edits)) {
+    state.past.pop();
+  }
+  r.edit_notes = [];
+}
+
+// ───────────────────────── the live cost of each change ─────────────────────────
+// After a change the status bar says what it cost or saved: stitches, trims, colours,
+// minutes. Cost is what a shop charges by, so this is the number to watch.
+function costOf(r) {
+  return { stitches: r.stats.stitches, trims: r.stats.trims || 0, minutes: r.stats.sew_minutes,
+    colors: new Set(r.colors.filter((x) => !x.label).map((x) => x.hex)).size };
+}
+
+function noteBefore(label) {
+  state.before = state.result ? { label, ...costOf(state.result) } : null;
+}
+
+function renderDelta(r) {
+  const out = $('#statusDelta');
+  const b = state.before;
+  state.before = null;
+  clearTimeout(renderDelta.timer);
+  if (!b) { out.hidden = true; return; }
+  const now = costOf(r);
+  const part = (n, one, many) => {
+    if (!n) return '';
+    const word = Math.abs(n) === 1 ? one : many;
+    return `${n > 0 ? '+' : '−'}${Math.abs(n).toLocaleString()} ${word}`;
+  };
+  const bits = [part(now.stitches - b.stitches, 'stitch', 'stitches'),
+    part(now.trims - b.trims, 'trim', 'trims'), part(now.colors - b.colors, 'color', 'colors'),
+    part(now.minutes - b.minutes, 'min', 'min')].filter(Boolean);
+  out.textContent = `${b.label}: ${bits.length ? bits.join(' · ') : 'no change in cost'}`;
+  out.classList.toggle('up', now.stitches > b.stitches);
+  out.hidden = false;
+  renderDelta.timer = setTimeout(() => { out.hidden = true; }, 15000);
 }
 
 function renderUndo() {
@@ -756,8 +819,9 @@ function renderUndo() {
 
 const EDIT_LABELS = {
   color: 'Change color', recolor: 'Thread color', outline: 'Outline only', delete: 'Delete',
-  retype: 'Retype the words', text: 'Add words',
+  retype: 'Retype the words', text: 'Add words', angle: 'Turn the stitches', tiny: 'Remove tiny pieces',
 };
+const LOOK_LABELS = { satin: 'Smooth and shiny', fill: 'Flat and woven', outline: 'Outline only', omit: "Don't sew" };
 
 function shade(hex, amount) {
   const n = parseInt(hex.slice(1), 16);
@@ -950,7 +1014,7 @@ function show(fine, needle) {
   ctx.setTransform(view.z, 0, 0, view.z, view.x, view.y);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(src, 0, 0, cv.width, cv.height);
+  if (state.plain) drawPlain(ctx); else ctx.drawImage(src, 0, 0, cv.width, cv.height);
   if (state.focus != null && state.result && state.result.blocks[state.focus]) {
     // one color picked in the sewing order: fade the rest and trace that color's stitches
     ctx.globalAlpha = 0.72;
@@ -972,6 +1036,7 @@ function show(fine, needle) {
     ctx.stroke();
   }
   if (state.actual) drawRulers(ctx);
+  drawMarks(ctx);
   if (needle && sim.last) {                              // where the needle is right now
     const x = (sim.last[0] * sim.s + sim.ox) / sim.k;
     const y = (sim.last[1] * sim.s + sim.oy) / sim.k;
@@ -983,6 +1048,100 @@ function show(fine, needle) {
     ctx.strokeStyle = '#111';
     ctx.stroke();
   }
+}
+
+// Realistic view off: every stitch as a thin line, so the path shows plainly, with the
+// hops the needle makes between pieces dashed (each one is a trim on most machines).
+function drawPlain(ctx) {
+  const r = state.result;
+  const dpr = window.devicePixelRatio || 1;
+  const P = (x, y) => [(x * sim.s + sim.ox) / sim.k, (y * sim.s + sim.oy) / sim.k];
+  let left = sim.drawn;
+  let prev = null;
+  ctx.lineJoin = 'round';
+  for (const b of r.blocks) {
+    if (left <= 0) break;
+    ctx.strokeStyle = b.hex;
+    ctx.lineWidth = Math.max(0.6, 1 * dpr / view.z);
+    for (const seg of b.segments) {
+      if (left <= 0) break;
+      const n = Math.min(seg.length / 2, left);
+      if (prev && n) {
+        const [ax, ay] = P(prev[0], prev[1]);
+        const [bx, by] = P(seg[0], seg[1]);
+        ctx.save();
+        ctx.setLineDash([4 * dpr / view.z, 3 * dpr / view.z]);
+        ctx.strokeStyle = 'rgba(120,120,120,.8)';
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+        ctx.restore();
+        ctx.strokeStyle = b.hex;
+      }
+      ctx.beginPath();
+      for (let q = 0; q < n; q += 1) {
+        const [x, y] = P(seg[q * 2], seg[q * 2 + 1]);
+        if (q === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      left -= n;
+      if (n) prev = [seg[(n - 1) * 2], seg[(n - 1) * 2 + 1]];
+    }
+  }
+}
+
+function togglePlain() {
+  state.plain = !state.plain;
+  remember('plainView', state.plain ? '1' : '');
+  $('#realBtn').classList.toggle('on', !state.plain);
+  $('#realBtn').setAttribute('aria-pressed', String(!state.plain));
+  if (sim.both) show(true, sim.drawn < sim.total);
+}
+
+// ───────────────────────── first-use tips ─────────────────────────
+// One short tip the first time each thing appears; "Don't show tips" turns them all off.
+const TIPS = {
+  stitches: 'Click any part of the design to change how it sews, turn its stitches or change its thread.',
+  card: 'Greyed-out choices would not sew well here. Hover over one to see why.',
+  turn: 'Drag the round handle. It snaps every 15°; hold Shift to turn it freely.',
+};
+function tipsSeen() {
+  try { return JSON.parse(remembered('tipsSeen', '{}')); } catch { return {}; }
+}
+function showTip(key, near) {
+  const seen = tipsSeen();
+  if (seen.off || seen[key] || !TIPS[key]) return;
+  seen[key] = 1;
+  remember('tipsSeen', JSON.stringify(seen));
+  const tip = $('#tip');
+  $('#tipText').textContent = TIPS[key];
+  tip.hidden = false;
+  const r = near ? near.getBoundingClientRect() : null;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  const x = r ? Math.min(window.innerWidth - w - 12, Math.max(12, r.left + r.width / 2 - w / 2)) : (window.innerWidth - w) / 2;
+  const y = !r ? 90 : r.height > 250 ? Math.max(12, r.top + 16)       // a big thing: inside its top
+    : (r.bottom + h + 16 < window.innerHeight ? r.bottom + 10 : Math.max(12, r.top - h - 10));
+  tip.style.left = `${x}px`;
+  tip.style.top = `${y}px`;
+}
+function setupTips() {
+  $('#tipOk').addEventListener('click', () => { $('#tip').hidden = true; });
+  $('#tipOff').addEventListener('click', () => {
+    const seen = tipsSeen(); seen.off = 1; remember('tipsSeen', JSON.stringify(seen));
+    $('#tip').hidden = true;
+  });
+}
+
+// ───────────────────────── tidy sewing order ─────────────────────────
+// The order is worked out again after every change, the way digitizers teach it: bottom
+// layers and big areas first, each outline right after what it surrounds, words letter by
+// letter, then the nearest piece next. Same colors are only put together when nothing sewn
+// in between overlaps them (that would bury a border).
+function tidyOrder() {
+  const r = state.result;
+  const turns = r.blocks.filter((b) => !b.label).length;
+  const colors = new Set(r.blocks.filter((b) => !b.label).map((b) => b.hex)).size;
+  const again = turns - colors;
+  toast(`The sewing order is tidied after every change: big areas first, each outline right after what it surrounds, then the nearest piece. ${Math.max(0, turns - 1)} color change${turns - 1 === 1 ? '' : 's'}, ${r.stats.trims || 0} trims.`
+    + (again > 0 ? ` ${again} color${again === 1 ? ' is' : 's are'} sewn twice so an outline lands on top.` : ''), [], 9000);
 }
 
 function draw() {
@@ -1000,6 +1159,7 @@ function draw() {
   drawStrip();
   renderOrder();
   renderStatus();
+  drawTurn();
 }
 
 // ───────────────────────── zoom and pan ─────────────────────────
@@ -1037,6 +1197,7 @@ function redrawView() {
   clearTimeout(view.timer);
   view.timer = setTimeout(() => show(true, needle), 140);
   renderStatus();
+  drawTurn();
 }
 
 // ───────────────────────── Actual size, made exact for this screen ─────────────────────────
@@ -1272,7 +1433,8 @@ function closeAreaMenu() {
 
 function addEdit(edit) {
   closeAreaMenu();
-  change(EDIT_LABELS[edit.type] || 'Change', () => { state.edits = [...state.edits, edit]; });
+  const label = edit.type === 'look' ? LOOK_LABELS[edit.look] : EDIT_LABELS[edit.type];
+  change(label || 'Change', () => { state.edits = [...state.edits, edit]; });
 }
 
 // "Let ChatGPT plan the stitches", and what ChatGPT said about the design.
@@ -1339,7 +1501,54 @@ function renderThreadChips() {
 
 function threadName(c) {
   const t = c.threads && c.threads[state.brand];
-  return t ? `${t.brand} ${t.label}`.trim() : '';
+  if (!t) return '';
+  const name = `${t.brand} ${t.label}`.trim();
+  return t.owned === false ? `${name} (to buy)` : name;
+}
+
+// ───────────────────────── threads I own ─────────────────────────
+async function loadOwned() {
+  const sel = $('#ownBrand');
+  if (!sel.options.length && state.options) {
+    for (const b of state.options.thread_brands) sel.append(new Option(b.line.startsWith(b.brand) ? b.line : `${b.brand} ${b.line}`.trim(), b.id));
+    sel.value = state.brand || state.options.thread_brands[0].id;
+  }
+  try {
+    const c = await api(`api/threads/${encodeURIComponent(sel.value)}`);
+    $('#ownText').value = c.owned.join(', ');
+    showOwned(c.threads, c.owned, []);
+  } catch (err) { settingsError(err.message); }
+}
+
+function showOwned(chart, owned, unknown) {
+  const box = $('#ownSwatches');
+  box.textContent = '';
+  const have = new Set(owned);
+  for (const t of chart.filter((x) => have.has(x.number)).slice(0, 120)) {
+    const sw = el('span', 'sw');
+    sw.style.background = t.hex;
+    sw.title = `${t.number} ${t.name}`.trim();
+    box.append(sw);
+  }
+  $('#ownStatus').textContent = (owned.length ? `${owned.length} thread${owned.length === 1 ? '' : 's'} saved.` : 'No threads listed: colors come from the whole chart.')
+    + (unknown.length ? ` Not on this chart: ${unknown.slice(0, 8).join(', ')}.` : '');
+}
+
+function setupOwned() {
+  $('#ownBrand').addEventListener('change', loadOwned);
+  $('#ownSave').addEventListener('click', async () => {
+    const brand = $('#ownBrand').value;
+    try {
+      const r = await api(`api/threads/${encodeURIComponent(brand)}/owned`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: $('#ownText').value }),
+      });
+      $('#ownText').value = r.owned.join(', ');
+      const c = await api(`api/threads/${encodeURIComponent(brand)}`);
+      showOwned(c.threads, r.owned, r.unknown);
+      if (state.result && state.jobId) startJob(true);      // match this design's colors again
+    } catch (err) { settingsError(err.message); }
+  });
 }
 
 function setupScreen3() {
@@ -1417,17 +1626,10 @@ function setupScreen3() {
       addEdit({ type: 'text', text: words.text, at, size: words.size, style: words.style, hex: words.hex });
       return;
     }
+    if (turn.on) return;
     const hit = areaAt(e.clientX, e.clientY);
     if (!hit) { closeAreaMenu(); return; }
-    picked = hit;
-    const menu = $('#areaMenu');
-    const stage = $('#stage').getBoundingClientRect();
-    menu.hidden = false;
-    $('#areaOutline').hidden = hit.area.kind === 'run';
-    $('#areaRetype').hidden = !hit.area.text;
-    $('#retypeForm').hidden = true;
-    menu.style.left = Math.max(4, Math.min(e.clientX - stage.left + $('#stage').scrollLeft, stage.width - 190)) + 'px';
-    menu.style.top = Math.max(4, Math.min(e.clientY - stage.top - 20, stage.height - menu.offsetHeight - 4)) + $('#stage').scrollTop + 'px';
+    openCard(hit, e.clientX, e.clientY);
   });
   $('#areaCancel').addEventListener('click', closeAreaMenu);
   $('#areaRetype').addEventListener('click', () => {
@@ -1470,15 +1672,342 @@ function setupScreen3() {
     $('#stage').classList.add('placing');
     $('#clickHint').textContent = 'Now click on the design where the words should go.';
   });
-  $('#areaDelete').addEventListener('click', () => picked && addEdit({ type: 'delete', at: picked.at }));
-  $('#areaOutline').addEventListener('click', () => picked && addEdit({ type: 'outline', at: picked.at }));
-  $('#areaColor').addEventListener('click', () => {
-    if (!picked) return;
+  $('#areaLooks').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-look]');
+    if (!b || b.disabled || !picked || b.classList.contains('on')) return;
+    addEdit({ type: 'look', at: picked.at, look: b.dataset.look });
+  });
+  $('#areaTurn').addEventListener('click', () => picked && startTurn(picked));
+  $('#areaAuto').addEventListener('click', () => picked && backToAuto(picked.area));
+  $('#turnDone').addEventListener('click', finishTurn);
+  $('#turnCancel').addEventListener('click', stopTurn);
+  $('#turnAuto').addEventListener('click', () => {
+    const area = turn.area;
+    stopTurn();
+    backToAuto(area, ['angle']);
+  });
+  setupTurnHandle();
+  setupTiny();
+  setupTips();
+  $('#realBtn').addEventListener('click', togglePlain);
+  $('#realBtn').classList.toggle('on', !state.plain);
+  $('#realBtn').setAttribute('aria-pressed', String(!state.plain));
+}
+
+// ───────────────────────── the click card ─────────────────────────
+// Click a part: a small card says how it is sewn and offers the other ways (greyed out,
+// with a one-line reason, where they would sew badly), the stitch direction, its thread,
+// and "Back to automatic" for anything changed on it by hand.
+const LOOK_NAMES = { satin: 'Smooth and shiny (satin)', fill: 'Flat and woven (fill)',
+  line: 'A line', outline: 'Outline only' };
+const LOOK_SHORT = { satin: 'Smooth and shiny', fill: 'Flat and woven', outline: 'Outline only' };
+// (the engine's angle: rows at `a` degrees from across, measured with y pointing down; on
+// screen that is turning clockwise, so the card shows it the usual way, anticlockwise)
+const shownDeg = (a) => Math.round((180 - a + 180) % 180);
+const engineDeg = (d) => (180 - d + 180) % 180;
+
+function ringPoly(area) {
+  const r = area.ring;
+  const pts = [];
+  for (let i = 0; i < r.length; i += 2) pts.push([r[i], r[i + 1]]);
+  return pts;
+}
+
+function insideRing(pts, x, y) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// Hand changes made on this area (by where they were clicked), newest last.
+function editsOn(area, types) {
+  const pts = ringPoly(area);
+  const ref = state.result.ref;
+  return state.edits.filter((e) => e.at && e.type !== 'text' && (!types || types.includes(e.type))
+    && insideRing(pts, e.at[0] * ref, e.at[1] * ref));
+}
+
+function backToAuto(area, types) {
+  const mine = new Set(editsOn(area, types));
+  closeAreaMenu();
+  if (!mine.size) { toast('This part is already as the app made it.'); return; }
+  change('Back to automatic', () => { state.edits = state.edits.filter((e) => !mine.has(e)); });
+}
+
+function openCard(hit, clientX, clientY) {
+  picked = hit;
+  const a = hit.area;
+  const menu = $('#areaMenu');
+  $('#areaTitle').textContent = a.text ? 'These words' : 'This part';
+  const wide = a.width ? ` · ${a.width} mm wide` : '';
+  $('#areaNow').textContent = `Sewn now: ${LOOK_NAMES[a.look] || a.look}${wide}`;
+  $('#areaRetype').hidden = !a.text;
+  $('#retypeForm').hidden = true;
+  const why = $('#areaWhy');
+  why.innerHTML = '';
+  const looks = a.looks || {};
+  for (const b of $('#areaLooks').querySelectorAll('button')) {
+    const k = b.dataset.look;
+    const on = k === a.look;
+    const reason = looks[k];
+    b.classList.toggle('on', on);
+    b.disabled = !on && !!reason;
+    b.title = reason || '';
+    b.setAttribute('aria-pressed', String(on));
+    if (reason && !on && k !== 'outline') why.append(el('li', '', `${LOOK_SHORT[k]}: ${reason}`));
+  }
+  why.hidden = !why.children.length;
+  $('#areaTurnRow').hidden = a.look !== 'fill' || a.angle == null;
+  $('#areaTurn').textContent = a.angle == null ? 'Turn the stitches'
+    : `Turn the stitches (now ${shownDeg(a.angle)}°${a.auto ? ', automatic' : ''})`;
+  // its thread: any thread already in the design (one thread for both), or another color
+  const box = $('#areaChips');
+  box.innerHTML = '';
+  const seen = new Set();
+  for (const c of state.result.colors) {
+    if (c.label || seen.has(c.hex)) continue;
+    seen.add(c.hex);
+    const b = el('button', 'chip' + (c.hex === a.hex ? ' on' : ''));
+    b.type = 'button';
+    b.style.background = c.hex;
+    b.title = (threadName(c) || c.hex) + (c.hex === a.hex ? ' (this part now)' : '');
+    b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', () => { if (c.hex !== a.hex) addEdit({ type: 'color', at: hit.at, hex: c.hex }); });
+    box.append(b);
+  }
+  const other = el('button', 'other', 'Other…');
+  other.type = 'button';
+  other.addEventListener('click', () => {
     const picker = $('#areaPicker');
-    const at = picked.at;
-    picker.value = picked.area.hex;
-    picker.onchange = () => addEdit({ type: 'color', at, hex: picker.value });
+    picker.value = a.hex;
+    picker.onchange = () => addEdit({ type: 'color', at: hit.at, hex: picker.value });
     picker.click();
+  });
+  box.append(other);
+  $('#areaAuto').hidden = editsOn(a).length === 0;
+  menu.hidden = false;
+  const stage = $('#stage');
+  const sb = stage.getBoundingClientRect();
+  const w = menu.offsetWidth;
+  const h = menu.offsetHeight;
+  let left = clientX - sb.left + 14;
+  if (left + w > sb.width - 4) left = clientX - sb.left - w - 14;
+  menu.style.left = Math.max(4, left) + stage.scrollLeft + 'px';
+  menu.style.top = Math.max(4, Math.min(clientY - sb.top - 30, sb.height - h - 4)) + stage.scrollTop + 'px';
+  if ([...$('#areaLooks').querySelectorAll('button')].some((x) => x.disabled)) showTip('card', $('#areaLooks'));
+}
+
+// ───────────────────────── marking places on the design ─────────────────────────
+// Boxes in millimetres, drawn as red rings over the design: a problem's spot ("Show me"),
+// or the tiny pieces about to be removed.
+function drawMarks(ctx) {
+  const m = state.marks;
+  if (!m || !m.boxes.length || (m.until && Date.now() > m.until)) return;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.save();
+  ctx.strokeStyle = '#d0312d';
+  ctx.lineWidth = 2.5 * dpr / view.z;
+  ctx.setLineDash([6 * dpr / view.z, 4 * dpr / view.z]);
+  for (const [x0, y0, x1, y1] of m.boxes) {
+    const ax = (x0 * sim.s + sim.ox) / sim.k;
+    const ay = (y0 * sim.s + sim.oy) / sim.k;
+    const bx = (x1 * sim.s + sim.ox) / sim.k;
+    const by = (y1 * sim.s + sim.oy) / sim.k;
+    const pad = 6 * dpr / view.z;
+    ctx.beginPath();
+    ctx.ellipse((ax + bx) / 2, (ay + by) / 2, Math.max(pad * 1.5, (bx - ax) / 2 + pad),
+      Math.max(pad * 1.5, (by - ay) / 2 + pad), 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function setMarks(boxes, ms) {
+  state.marks = boxes && boxes.length ? { boxes, until: ms ? Date.now() + ms : 0 } : null;
+  if (sim.both) show(true, sim.drawn < sim.total);
+  if (ms) setTimeout(() => { if (state.marks && state.marks.until && Date.now() >= state.marks.until) setMarks(null); }, ms + 50);
+}
+
+// Zoom so these places fill about half the view, and ring them for a few seconds.
+function zoomTo(boxes) {
+  if (!state.result || !sim.both) return;
+  if (state.actual) $('#actualBtn').click();
+  const cv = $('#preview');
+  const xs = boxes.flatMap((b) => [b[0], b[2]]);
+  const ys = boxes.flatMap((b) => [b[1], b[3]]);
+  const ax = (Math.min(...xs) * sim.s + sim.ox) / sim.k;
+  const bx = (Math.max(...xs) * sim.s + sim.ox) / sim.k;
+  const ay = (Math.min(...ys) * sim.s + sim.oy) / sim.k;
+  const by = (Math.max(...ys) * sim.s + sim.oy) / sim.k;
+  const z = Math.max(1, Math.min(6, 0.5 * cv.width / Math.max(1, bx - ax), 0.5 * cv.height / Math.max(1, by - ay)));
+  view.z = z;
+  view.x = cv.width / 2 - ((ax + bx) / 2) * z;
+  view.y = cv.height / 2 - ((ay + by) / 2) * z;
+  clampView();
+  redrawView();
+  setMarks(boxes, 4000);
+  $('#stage').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+// ───────────────────────── remove tiny pieces ─────────────────────────
+// Shows what will go (ringed in red) before anything goes. Lettering is never a tiny piece.
+function tinyAreas(mm) {
+  return state.result.areas.filter((a) => !a.text && !a.letters
+    && (a.kind === 'run' ? a.size < 2 * mm : a.size < mm * mm));
+}
+
+function boxOf(area) {
+  const xs = area.ring.filter((_, i) => i % 2 === 0);
+  const ys = area.ring.filter((_, i) => i % 2 === 1);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+function showTiny() {
+  const on = $('#tinySizes').querySelector('button.on');
+  const mm = Number(on ? on.dataset.mm : 2);
+  const found = tinyAreas(mm);
+  $('#tinyCount').textContent = found.length
+    ? `${found.length} piece${found.length === 1 ? '' : 's'} will go, ringed in red on the design.`
+    : 'There are no pieces that small. Nothing to remove.';
+  $('#tinyGo').disabled = !found.length;
+  setMarks(found.map(boxOf));
+}
+
+function setupTiny() {
+  $('#tinyBtn').addEventListener('click', () => {
+    $('#tinyPanel').hidden = !$('#tinyPanel').hidden;
+    if ($('#tinyPanel').hidden) setMarks(null); else showTiny();
+  });
+  $('#tinySizes').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    $('#tinySizes').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    showTiny();
+  });
+  $('#tinyCancel').addEventListener('click', () => { $('#tinyPanel').hidden = true; setMarks(null); });
+  $('#tinyGo').addEventListener('click', () => {
+    const mm = Number($('#tinySizes').querySelector('button.on').dataset.mm);
+    $('#tinyPanel').hidden = true;
+    setMarks(null);
+    change('Remove tiny pieces', () => { state.edits = [...state.edits, { type: 'tiny', mm }]; });
+  });
+}
+
+// Softer / denser: a warning near the ends of the slider.
+function renderDensityHint(d) {
+  const hint = $('#densityHint');
+  hint.classList.toggle('warnText', Math.abs(d) === 2);
+  hint.textContent = d === -2 ? 'This is the lightest setting: the fabric may show through on dark threads.'
+    : d === 2 ? 'This is the densest setting: the design gets stiff and may pucker. Use it only on thick fabric.'
+      : 'Softer is lighter and more flexible. Denser covers the fabric more.';
+}
+
+// ───────────────────────── turning the stitches ─────────────────────────
+// A line across the part shows the way the stitches run, with a round handle to drag. It
+// snaps to 15-degree steps (hold Shift for single degrees), and the stitch rows are drawn
+// across the part as you turn, so you see the result before anything is stitched.
+const turn = { on: false, area: null, at: null, deg: 0, cx: 0, cy: 0, r: 0, drag: false };
+
+// millimetres -> pixels in the stage (the card and the turning line live there)
+function stageXY(x, y) {
+  const cv = $('#preview');
+  const dpr = cv.width / cv.getBoundingClientRect().width;
+  return [((x * sim.s + sim.ox) / sim.k * view.z + view.x) / dpr + cv.offsetLeft,
+    ((y * sim.s + sim.oy) / sim.k * view.z + view.y) / dpr + cv.offsetTop];
+}
+
+function startTurn(hit) {
+  closeAreaMenu();
+  const a = hit.area;
+  turn.on = true;
+  turn.area = a;
+  turn.at = hit.at;
+  turn.deg = shownDeg(a.angle == null ? 18 : a.angle);
+  turn.start = turn.deg;
+  $('#turnBar').hidden = false;
+  $('#turnAuto').hidden = editsOn(a, ['angle']).length === 0;
+  $('#turnLayer').removeAttribute('hidden');     // (an SVG has no .hidden to set)
+  $('#stage').classList.add('turning');
+  drawTurn();
+  showTip('turn', $('#turnBar'));
+}
+
+function drawTurn() {
+  if (!turn.on) return;
+  // (worked out again each time, so zooming or moving the design keeps the line on the part)
+  const pts = ringPoly(turn.area).map(([x, y]) => stageXY(x, y));
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  turn.pts = pts;
+  turn.cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  turn.cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  turn.r = Math.max(28, Math.min(140, Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2));
+  const svgEl = $('#turnLayer');
+  const stage = $('#stage');
+  svgEl.setAttribute('width', stage.scrollWidth);
+  svgEl.setAttribute('height', stage.scrollHeight);
+  const t = (turn.deg * Math.PI) / 180;
+  const dx = Math.cos(t);
+  const dy = -Math.sin(t);
+  const ring = turn.pts.map((p) => p.join(',')).join(' ');
+  // stitch rows across the part, in the chosen direction
+  const span = turn.r * 3;
+  let rows = '';
+  for (let k = -span; k <= span; k += 7) {
+    const ox = turn.cx - dy * k;
+    const oy = turn.cy + dx * k;
+    rows += `<line x1="${ox - dx * span}" y1="${oy - dy * span}" x2="${ox + dx * span}" y2="${oy + dy * span}"/>`;
+  }
+  const hx = turn.cx + dx * turn.r;
+  const hy = turn.cy + dy * turn.r;
+  svgEl.innerHTML = `<defs><clipPath id="turnClip"><polygon points="${ring}"/></clipPath></defs>`
+    + `<polygon class="turnArea" points="${ring}"/>`
+    + `<g class="turnRows" clip-path="url(#turnClip)">${rows}</g>`
+    + `<line class="turnAxis" x1="${turn.cx - dx * turn.r}" y1="${turn.cy - dy * turn.r}" x2="${hx}" y2="${hy}"/>`
+    + `<circle class="turnHandle" cx="${hx}" cy="${hy}" r="11"/>`;
+  $('#turnDeg').textContent = `${turn.deg}°`;
+  $('#turnWarn').hidden = !(turn.area.area > 400 && turn.deg % 90 === 0);
+}
+
+function setupTurnHandle() {
+  const layer = $('#turnLayer');
+  layer.addEventListener('pointerdown', (e) => {
+    if (!e.target.classList.contains('turnHandle')) return;
+    turn.drag = true;
+    layer.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  layer.addEventListener('pointermove', (e) => {
+    if (!turn.drag) return;
+    const box = $('#stage').getBoundingClientRect();
+    const x = e.clientX - box.left + $('#stage').scrollLeft - turn.cx;
+    const y = e.clientY - box.top + $('#stage').scrollTop - turn.cy;
+    let d = ((Math.atan2(-y, x) * 180) / Math.PI + 360) % 180;
+    d = e.shiftKey ? Math.round(d) : Math.round(d / 15) * 15;
+    turn.deg = d % 180;
+    drawTurn();
+  });
+  layer.addEventListener('pointerup', () => { turn.drag = false; });
+}
+
+function stopTurn() {
+  turn.on = false;
+  turn.drag = false;
+  $('#turnBar').hidden = true;
+  $('#turnLayer').setAttribute('hidden', '');
+  $('#stage').classList.remove('turning');
+}
+
+function finishTurn() {
+  const { at, deg, start } = turn;
+  stopTurn();
+  if (deg === start) return;
+  change('Turn the stitches', () => {
+    state.edits = [...state.edits, { type: 'angle', at, deg: engineDeg(deg) }];
   });
 }
 
@@ -1768,6 +2297,7 @@ async function refreshAi() {
 
 function openSettings() {
   renderSettings();
+  loadOwned();
   $('#settings').showModal();
   refreshAi();
 }
@@ -1787,6 +2317,7 @@ async function saveSettings(body) {
 }
 
 function setupSettings() {
+  setupOwned();
   $('#settingsBtn').addEventListener('click', openSettings);
   $('#closeSettings').addEventListener('click', () => $('#settings').close());
   $('#removeKey').addEventListener('click', () => saveSettings({ remove_key: true }));
@@ -1982,6 +2513,7 @@ const MENUS = [
     { label: 'Watch it sew', key: 'Space', when: onStitches, run: playSim },
     { label: 'Sewing order list', when: onStitches, check: () => !document.body.classList.contains('noOrder'),
       run: () => { document.body.classList.toggle('noOrder'); draw(); } },
+    { label: 'Realistic view', key: 'R', when: onStitches, check: () => !state.plain, run: togglePlain },
     { label: 'Show all colors', key: 'Esc', when: () => onStitches() && state.focus != null,
       run: () => { state.focus = null; draw(); } },
     null,
@@ -1992,6 +2524,9 @@ const MENUS = [
     { label: 'Smaller', key: '[', when: onStitches, run: () => $('#smaller').click() },
     { label: 'More thread colors', when: onStitches, run: () => $('#more').click() },
     { label: 'Fewer thread colors', when: onStitches, run: () => $('#fewer').click() },
+    null,
+    { label: 'Tidy sewing order', when: onStitches, run: tidyOrder },
+    { label: 'Remove tiny pieces…', when: onStitches, run: () => { $('#tinyPanel').hidden = true; $('#tinyBtn').click(); $('#tinyBtn').scrollIntoView({ block: 'center' }); } },
     null,
     { label: 'Make the stitches again', when: onStitches, run: () => startJob(true) },
     { label: 'Back to the clean-up step', when: onStitches, run: () => $('#back3').click() },
@@ -2056,6 +2591,8 @@ document.addEventListener('keydown', (e) => {
   const typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
   if (e.key === 'Escape') {
     if (document.querySelector('.menubar .menu.open')) { closeMenus(); return; }
+    if (turn.on) { stopTurn(); return; }
+    if (!$('#areaMenu').hidden) { closeAreaMenu(); return; }
     if (onStitches() && state.focus != null && !typing) { state.focus = null; draw(); return; }
   }
   let key = e.key.length === 1 ? e.key.toUpperCase() : e.key;

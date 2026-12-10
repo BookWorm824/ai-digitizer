@@ -605,6 +605,21 @@ def try_satin(piece: Polygon, rules: dict, drop_hairlines: bool = False) -> list
     return cols
 
 
+def satin_objects(cols: list, color: int) -> list[dict]:
+    """The objects for satin columns from try_satin: each column's small fill patches (if
+    any) first, then the column itself."""
+    out = []
+    for c in cols:
+        for patch in c.get("patches", ()):
+            out.append({"kind": "fill", "color": color, "poly": patch,
+                        "area_mm2": float(patch.area), "patch": True})
+        out.append({"kind": "satin", "color": color, "center": c["center"], "half": c["half"],
+                    "left": c.get("left"), "right": c.get("right"), "outline": c["outline"],
+                    "width_mm": 2 * float(np.median(c["half"])),
+                    "area_mm2": float(c["outline"].area)})
+    return out
+
+
 # ------------------------------------------------------------------------------ lettering
 
 def text_rows(shapes: dict, order: list, rules: dict) -> dict:
@@ -1361,12 +1376,8 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
 
     def add_satin(cols, color, style=None):
         for c in cols:
-            for patch in c.get("patches", ()):
-                objects.append({"kind": "fill", "color": color, "poly": patch,
-                                "area_mm2": float(patch.area), "patch": True})
-            o = {"kind": "satin", "color": color, "center": c["center"], "half": c["half"],
-                 "left": c.get("left"), "right": c.get("right"), "outline": c["outline"],
-                 "width_mm": 2 * float(np.median(c["half"])), "area_mm2": float(c["outline"].area)}
+            *patches, o = satin_objects([c], color)
+            objects.extend(patches)
             if under_later(color, c.get("left")):
                 o["comp_left"] = 0.0
             if under_later(color, c.get("right")):

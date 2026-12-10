@@ -34,6 +34,7 @@ def load() -> dict:
         "daily_spend_cap_usd": float(d["daily_spend_cap_usd"]),
         "default_machine": "brother",
         "thread_brand": "Madeira Polyneon",
+        "owned_threads": {},     # threads I own: {brand id: [thread numbers]}
     }
     try:
         saved = json.loads(_path().read_text(encoding="utf-8"))

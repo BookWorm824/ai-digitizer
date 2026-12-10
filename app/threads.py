@@ -51,17 +51,59 @@ def brands() -> list[dict]:
     return sorted(out, key=lambda b: (b["id"] != DEFAULT_BRAND, b["brand"]))
 
 
-def match(rgb, brand_id: str = DEFAULT_BRAND) -> dict:
-    """The thread in this brand closest to an (r, g, b) color."""
+# "Threads I own": when the user has listed the threads on her shelf for a brand, colors are
+# matched from those only (Hatch's "My threads", Embrilliance's thread inventory), unless the
+# nearest owned one is far off: past this Lab difference it looks like another color, so the
+# chart's nearest is offered and marked as one to buy.
+OWNED_TOO_FAR = 20.0
+
+
+def match(rgb, brand_id: str = DEFAULT_BRAND, owned=None) -> dict:
+    """The thread in this brand closest to an (r, g, b) color; from `owned` numbers if given."""
     c = chart(brand_id if (THREAD_DIR / f"{brand_id}.json").exists() else DEFAULT_BRAND)
     d = np.linalg.norm(c["lab"] - _lab(np.array([rgb]))[0], axis=1)
     i = int(d.argmin())
+    mine = None
+    if owned:
+        have = {str(n).strip().lower() for n in owned}
+        idx = [k for k, t in enumerate(c["threads"]) if t["number"].lower() in have]
+        if idx:
+            k = min(idx, key=lambda k: d[k])
+            mine = d[k] <= OWNED_TOO_FAR
+            if mine:
+                i = k
     t = c["threads"][i]
     label = " ".join(x for x in (t["number"], t["name"]) if x)
-    return {"brand": c["brand"], "number": t["number"], "name": t["name"], "label": label,
-            "hex": "#%02x%02x%02x" % tuple(t["rgb"]), "difference": round(float(d[i]), 1)}
+    out = {"brand": c["brand"], "number": t["number"], "name": t["name"], "label": label,
+           "hex": "#%02x%02x%02x" % tuple(t["rgb"]), "difference": round(float(d[i]), 1)}
+    if mine is not None:
+        out["owned"] = bool(mine)          # False: none of hers is close, this one is to buy
+    return out
 
 
-def match_all(rgb) -> dict:
-    """The closest thread in every brand, keyed by brand id."""
-    return {b["id"]: match(rgb, b["id"]) for b in brands()}
+def match_all(rgb, owned: dict | None = None) -> dict:
+    """The closest thread in every brand, keyed by brand id. `owned`: {brand id: [numbers]}."""
+    owned = owned or {}
+    return {b["id"]: match(rgb, b["id"], owned.get(b["id"])) for b in brands()}
+
+
+def read_numbers(brand_id: str, text: str) -> tuple[list, list]:
+    """Thread numbers typed or pasted in any form ("1234, 0015 3353") checked against the
+    chart: (known numbers as the chart writes them, numbers it doesn't have)."""
+    c = chart(brand_id)
+    by = {t["number"].lower(): t["number"] for t in c["threads"]}
+    # charts that write numbers with leading zeros still match "15" for "0015"
+    plain = {t["number"].lower().lstrip("0") or "0": t["number"] for t in c["threads"]}
+    known, unknown = [], []
+    import re
+    for w in re.split(r"[\s,;]+", text or ""):
+        w = w.strip().strip(".").lower()
+        if not w:
+            continue
+        n = by.get(w) or plain.get(w.lstrip("0") or "0")
+        if n:
+            if n not in known:
+                known.append(n)
+        elif w not in unknown:
+            unknown.append(w)
+    return known, unknown

@@ -148,6 +148,33 @@ def post_settings(body: dict = Body(...)):
     return ai.status()
 
 
+@app.get("/api/threads/{brand}")
+def thread_chart(brand: str):
+    """One brand's chart and the numbers the user owns in it ("Threads I own")."""
+    if brand not in {b["id"] for b in threads.brands()}:
+        raise HTTPException(404, "We don't have that thread brand.")
+    c = threads.chart(brand)
+    owned = (settings.load().get("owned_threads") or {}).get(brand, [])
+    return {"brand": c["brand"], "line": c["line"], "owned": owned,
+            "threads": [{"number": t["number"], "name": t["name"],
+                         "hex": "#%02x%02x%02x" % tuple(t["rgb"])} for t in c["threads"]]}
+
+
+@app.post("/api/threads/{brand}/owned")
+def save_owned(brand: str, body: dict = Body(...)):
+    """Save the threads the user owns in a brand, typed or pasted as numbers."""
+    if brand not in {b["id"] for b in threads.brands()}:
+        raise HTTPException(404, "We don't have that thread brand.")
+    known, unknown = threads.read_numbers(brand, str(body.get("text", ""))[:20000])
+    owned = dict(settings.load().get("owned_threads") or {})
+    if known:
+        owned[brand] = known
+    else:
+        owned.pop(brand, None)
+    settings.save({"owned_threads": owned})
+    return {"owned": known, "unknown": unknown[:50]}
+
+
 # ----------------------------------------------------------------------------- clean up
 
 @app.post("/api/cleanup")

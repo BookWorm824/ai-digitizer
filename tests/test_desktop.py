@@ -83,3 +83,36 @@ def test_undo_steps_are_kept_with_a_saved_project(data_dir, tmp_path):
     back = projects.load("abcdef123456")["settings"]
     assert back["past"][0]["label"] == "Bigger"
     assert back["future"][0]["sizeIn"] == 4
+
+
+def test_the_page_opens_and_closes_every_box_it_opens():
+    # One stray </div> once moved the whole settings panel out of place (12-10).
+    from html.parser import HTMLParser
+    page = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    empty = {"meta", "link", "img", "input", "br", "hr", "source", "path", "circle", "line",
+             "rect", "polygon", "polyline", "ellipse", "use", "stop", "col", "wbr"}
+    problems, stack = [], []
+
+    class Check(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag not in empty:
+                stack.append((tag, self.getpos()[0]))
+
+        def handle_startendtag(self, tag, attrs):
+            pass
+
+        def handle_endtag(self, tag):
+            if tag in empty:
+                return
+            if not stack or stack[-1][0] != tag:
+                problems.append(f"line {self.getpos()[0]}: </{tag}> but open is "
+                                f"{stack[-1] if stack else 'nothing'}")
+                if any(t == tag for t, _ in stack):
+                    while stack and stack[-1][0] != tag:
+                        stack.pop()
+                    stack.pop()
+                return
+            stack.pop()
+
+    Check().feed(page)
+    assert problems == [] and stack == []

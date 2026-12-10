@@ -143,7 +143,7 @@ were almost all ads with no real user comments. The notes are in
 - Fast changes: a change on a 10-inch design now takes 5.5 s instead of 18–22 s, and
   under a second on a small one. The machine files are saved just after the preview.
 
-**Done 12-10 evening (the rest of Step 1, not pushed yet):**
+**Done 12-10 evening (the rest of Step 1, pushed as 34100e9):**
 - Undo and redo for every change on the Stitches screen, 50 steps:
   - Ctrl+Z to undo; Ctrl+Y or Ctrl+Shift+Z to redo, as in Hatch, Wilcom and Inkscape.
   - The Edit menu names the step, e.g. "Undo: Bigger".
@@ -192,6 +192,14 @@ were almost all ads with no real user comments. The notes are in
   program window (the way Cricut Design Space is built), so no stitch work is thrown away.
 
 ## Step 2: simple adjusting (the click card)
+
+**Done 12-10** (not pushed yet). Built as planned, plus: problems carry "Show me" (zooms to
+the spot and rings it), a thread-piling-up check (warning at 7 layers, red at 9, set from
+Lauren's production files, where 2 of 54 reach 7 and none 9), and hand satin capped at
+10 mm (split satin 7-10 mm, fill above). "Tidy sewing order" explains the order and its
+counts: the order is rebuilt tidily after every change, so it only becomes a reset button
+once Step 3 lets her reorder by hand. Left for later: a whole-design "use one thread for
+both" outside the click card.
 
 Click any part to get a small card:
 - **Stitch look:** "Smooth and shiny" (satin), "Flat and woven" (fill), "Outline only",

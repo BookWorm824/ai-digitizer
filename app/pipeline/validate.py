@@ -7,6 +7,8 @@ Messages are for the person at the machine: plain words. Wherever the app can fi
 problem itself the message carries one-click fixes, each a label plus the setting to change:
     {"label": "Make it fit", "set": {"size_in": 7.25}}
     {"label": "Sew it lighter", "set": {"density": -1}}
+A message about one place in the design also carries `spots`, boxes [x0, y0, x1, y1] in mm,
+so the screens can zoom to it ("Show me").
 """
 
 from __future__ import annotations
@@ -14,9 +16,86 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import numpy as np
+
 from .common import dist
 
 MM_PER_INCH = 25.4
+
+# Thread piling up, measured on a 1 mm grid as thread length x thread width over the cell's
+# area (a density map, as Embrilliance and Wilcom show). Embrilliance turns red at 6 layers,
+# but Lauren's production files, which sewed well, reach about 4 layers routinely (99th
+# percentile, median file) and 6-7 in a few small places where satins cross and ends tie
+# off. So the limits sit above them: of 54 production files, 2 have a spot of 7 layers and
+# none of 9 (12-10).
+THREAD_MM = 0.3
+DENSE_LAYERS = 7.0          # "thread piles up here": stiff, and may break needles
+DENSE_RED_LAYERS = 9.0
+DENSE_MIN_CELLS = 4         # a spot this many square millimetres big, not one stray cell
+CELL_MM = 1.0
+
+
+def layers_map(plan: dict):
+    """Layers of thread on each 1 mm square: (grid, x0, y0)."""
+    pts = []
+    for b in plan["blocks"]:
+        if b["color"] < 0:                      # a towel's flattening layer isn't the design
+            continue
+        for sg in b["segments"]:
+            if len(sg) > 1:
+                pts.append(np.asarray(sg, float))
+    if not pts:
+        return None, 0.0, 0.0
+    allp = np.vstack(pts)
+    x0, y0 = allp.min(axis=0) - 1.0
+    x1, y1 = allp.max(axis=0) + 1.0
+    nx, ny = int((x1 - x0) / CELL_MM) + 1, int((y1 - y0) / CELL_MM) + 1
+    grid = np.zeros((ny, nx))
+    step = 0.25
+    for a in pts:
+        d = np.diff(a, axis=0)
+        n = np.maximum(1, np.ceil(np.hypot(d[:, 0], d[:, 1]) / step)).astype(int)
+        seglen = np.hypot(d[:, 0], d[:, 1]) / n
+        idx = np.repeat(np.arange(len(d)), n)
+        k = np.concatenate([(np.arange(m) + 0.5) / m for m in n])
+        p = a[idx] + d[idx] * k[:, None]
+        w = np.repeat(seglen, n)
+        ix = ((p[:, 0] - x0) / CELL_MM).astype(int)
+        iy = ((p[:, 1] - y0) / CELL_MM).astype(int)
+        np.add.at(grid, (iy, ix), w)
+    return grid * THREAD_MM / (CELL_MM * CELL_MM), float(x0), float(y0)
+
+
+def dense_spots(plan: dict, limit: float = DENSE_LAYERS) -> list:
+    """Places where thread piles up past `limit` layers: [(box, most layers)], worst first."""
+    grid, x0, y0 = layers_map(plan)
+    if grid is None:
+        return []
+    import cv2
+    mask = (grid >= limit).astype(np.uint8)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    out = []
+    for i in range(1, n):
+        x, y, w, h, cells = stats[i]
+        if cells < DENSE_MIN_CELLS:
+            continue
+        most = float(grid[lab == i].max())
+        out.append(([round(float(x0 + x * CELL_MM), 1), round(float(y0 + y * CELL_MM), 1),
+                     round(float(x0 + (x + w) * CELL_MM), 1),
+                     round(float(y0 + (y + h) * CELL_MM), 1)], most))
+    return sorted(out, key=lambda s: -s[1])
+
+
+def _boxes(points: list, pad: float = 2.0, most: int = 6) -> list:
+    """A few boxes round problem stitches (each a short stitch or long one's midpoint)."""
+    out = []
+    for x, y in points:
+        if any(b[0] <= x <= b[2] and b[1] <= y <= b[3] for b in out):
+            continue
+        out.append([round(float(v), 1) for v in (x - pad, y - pad, x + pad, y + pad)])
+        if len(out) >= most:
+            break
+    return out
 
 
 def pick_hoop(w_mm: float, h_mm: float, hoops: list, margin: float):
@@ -46,8 +125,11 @@ def run(plan: dict, stitched: dict, classified: dict, fabric: dict, hoops: list,
     hints = hints or {}
     msgs = []
 
-    def add(level, text, fixes=None):
-        msgs.append({"level": level, "text": text, "fixes": fixes or []})
+    def add(level, text, fixes=None, spots=None):
+        m = {"level": level, "text": text, "fixes": fixes or []}
+        if spots:
+            m["spots"] = spots
+        msgs.append(m)
 
     def size_fix(label, inches):
         return {"label": f"{label} ({inches:g} in)", "set": {"size_in": inches}}
@@ -62,22 +144,33 @@ def run(plan: dict, stitched: dict, classified: dict, fabric: dict, hoops: list,
         add("red", "There is nothing to stitch. Try a bigger size or a simpler picture.")
 
     # ---- stitch lengths
-    too_long = too_short = 0
+    too_long, too_short = [], []
     for b in plan["blocks"]:
         for sg in b["segments"]:
             for a, c in zip(sg, sg[1:]):
                 d = dist(a, c)
                 if d > rules["max_stitch_mm"] + 0.01:
-                    too_long += 1
+                    too_long.append(((a[0] + c[0]) / 2, (a[1] + c[1]) / 2))
                 elif d < rules["min_stitch_mm"] - 0.01:
-                    too_short += 1
+                    too_short.append(a)
     if too_long:
-        add("red", f"{too_long} stitches are too long and could snag.",
-            [size_fix("Make it smaller", _quarter_down(widest_in * 0.8))])
+        add("red", f"{len(too_long)} stitches are too long and could snag.",
+            [size_fix("Make it smaller", _quarter_down(widest_in * 0.8))], _boxes(too_long))
     if too_short:
         bigger = min(max_in, _quarter_down(widest_in * 1.25))
-        add("yellow", f"{too_short} stitches are very short, and thread could break there.",
-            [size_fix("Make it bigger", bigger)] if bigger > widest_in + 0.1 else [])
+        add("yellow", f"{len(too_short)} stitches are very short, and thread could break there.",
+            [size_fix("Make it bigger", bigger)] if bigger > widest_in + 0.1 else [],
+            _boxes(too_short))
+
+    # ---- thread piling up (a density map, as Embrilliance and Wilcom show)
+    piles = dense_spots(plan)
+    if piles:
+        worst = piles[0][1]
+        fixes = [{"label": "Sew it lighter", "set": {"density": density - 1}}] if density > -2 else []
+        where = "one place" if len(piles) == 1 else f"{len(piles)} places"
+        add("red" if worst >= DENSE_RED_LAYERS else "yellow",
+            f"Thread piles up in {where} (about {worst:.0f} layers deep). It can sew stiff "
+            "and break needles there.", fixes, [b for b, _ in piles[:6]])
 
     # ---- hoop
     hoop = pick_hoop(w, h, hoops, rules["hoop_margin_mm"])
@@ -100,7 +193,10 @@ def run(plan: dict, stitched: dict, classified: dict, fabric: dict, hoops: list,
             fixes = [size_fix("Make it smaller", _quarter_down(widest_in * 0.75))]
             if density > -2:
                 fixes.append({"label": "Sew it lighter", "set": {"density": density - 1}})
-            add("yellow", "This design has big solid areas, which can pucker on T-shirts.", fixes)
+            spots = [[round(float(v), 1) for v in o["shape"].bounds] for o in big
+                     if o.get("shape") is not None][:6]
+            add("yellow", "This design has big solid areas, which can pucker on T-shirts.", fixes,
+                spots)
 
     # ---- detail and text
     if classified.get("dropped_details"):
