@@ -147,6 +147,7 @@ function go(step) {
   window.scrollTo(0, 0);
   if (step === 1) renderAiLine();
   if (step === 3 && state.result) draw();
+  renderStatus();
 }
 
 // ───────────────────────── screen 1: picture ─────────────────────────
@@ -596,6 +597,7 @@ function showResult() {
   renderLettering(r);
   renderAiHelp(r);
   renderThreadChips();
+  if (state.focus != null && !(r.colors[state.focus])) state.focus = null;
   draw();
   renderDownload();
   saveProject();
@@ -625,6 +627,10 @@ function shade(hex, amount) {
 // time instead of starting again for every frame.
 const sim = { big: null, g: null, s: 1, ox: 0, oy: 0, total: 0, drawn: 0, cursor: null,
   playing: false, raf: 0, last: null };
+// Zoom and pan of the design on screen: canvas pixel = picture pixel × z + (x, y).
+const view = { z: 1, x: 0, y: 0, timer: 0 };
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 16;
 
 function totalStitches(r) {
   let n = 0;
@@ -645,7 +651,7 @@ function setupCanvas() {
     H = Math.round((maxy - miny + 12) * pxPerMm);
   } else {
     W = cv.parentElement.clientWidth;
-    H = Math.round(Math.max(260, Math.min(W, window.innerHeight * 0.62)));
+    H = Math.round(Math.max(300, Math.min(W, window.innerHeight - 270)));
   }
   cv.width = Math.round(W * dpr);
   cv.height = Math.round(H * dpr);
@@ -674,6 +680,8 @@ function setupCanvas() {
   sim.ox = (sim.big.width - (maxx - minx) * sim.s) / 2 - minx * sim.s;
   sim.oy = (sim.big.height - (maxy - miny) * sim.s) / 2 - miny * sim.s;
   sim.total = totalStitches(r);
+  if (state.actual) { view.z = 1; view.x = 0; view.y = 0; }
+  clampView();
   resetDrawing();
 }
 
@@ -778,7 +786,7 @@ function show(fine, needle) {
   bg.drawImage(sim.top, 0, 0);
   let src = sim.both;
   if (fine) {
-    while (src.width > cv.width * 2) {
+    while (src.width > cv.width * view.z * 2) {
       const half = document.createElement('canvas');
       half.width = Math.round(src.width / 2);
       half.height = Math.round(src.height / 2);
@@ -790,17 +798,40 @@ function show(fine, needle) {
   }
   const ctx = cv.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = state.garment;
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(view.z, 0, 0, view.z, view.x, view.y);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(src, 0, 0, cv.width, cv.height);
+  if (state.focus != null && state.result && state.result.blocks[state.focus]) {
+    // one color picked in the sewing order: fade the rest and trace that color's stitches
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = state.garment;
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.globalAlpha = 1;
+    const b = state.result.blocks[state.focus];
+    ctx.strokeStyle = b.hex;
+    ctx.lineWidth = Math.max(1, 1.4 * (window.devicePixelRatio || 1) / view.z);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const seg of b.segments) {
+      for (let q = 0; q < seg.length; q += 2) {
+        const x = (seg[q] * sim.s + sim.ox) / sim.k;
+        const y = (seg[q + 1] * sim.s + sim.oy) / sim.k;
+        if (q === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+  }
   if (needle && sim.last) {                              // where the needle is right now
     const x = (sim.last[0] * sim.s + sim.ox) / sim.k;
     const y = (sim.last[1] * sim.s + sim.oy) / sim.k;
     ctx.beginPath();
-    ctx.arc(x, y, 5 * (window.devicePixelRatio || 1), 0, Math.PI * 2);
+    ctx.arc(x, y, 5 * (window.devicePixelRatio || 1) / view.z, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255,255,255,.9)';
     ctx.fill();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2 / view.z;
     ctx.strokeStyle = '#111';
     ctx.stroke();
   }
@@ -809,6 +840,7 @@ function show(fine, needle) {
 function draw() {
   const r = state.result;
   const cv = $('#preview');
+  setWorkspace();
   if (!r || cv.offsetParent === null) return;
   stopSim();
   setupCanvas();
@@ -818,6 +850,100 @@ function draw() {
   scrub.max = String(sim.total);
   scrub.value = String(sim.total);
   drawStrip();
+  renderOrder();
+  renderStatus();
+}
+
+// ───────────────────────── zoom and pan ─────────────────────────
+function clampView() {
+  const cv = $('#preview');
+  view.z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.z));
+  view.x = Math.min(0, Math.max(cv.width * (1 - view.z), view.x));
+  view.y = Math.min(0, Math.max(cv.height * (1 - view.z), view.y));
+}
+
+// Zoom by `factor` keeping the canvas point (cx, cy) still (the middle if not given).
+function zoomBy(factor, cx, cy) {
+  if (!state.result || state.actual) return;
+  const cv = $('#preview');
+  if (cx == null) { cx = cv.width / 2; cy = cv.height / 2; }
+  const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.z * factor));
+  view.x = cx - (cx - view.x) * (z / view.z);
+  view.y = cy - (cy - view.y) * (z / view.z);
+  view.z = z;
+  clampView();
+  redrawView();
+}
+
+function zoomFit() {
+  if (state.actual) $('#actualBtn').click();
+  view.z = 1; view.x = 0; view.y = 0;
+  redrawView();
+}
+
+// A quick redraw now and a sharp one when the zooming stops.
+function redrawView() {
+  if (!sim.both) return;
+  const needle = sim.drawn < sim.total;
+  show(false, needle);
+  clearTimeout(view.timer);
+  view.timer = setTimeout(() => show(true, needle), 140);
+  renderStatus();
+}
+
+// ───────────────────────── the sewing order and the status bar ─────────────────────────
+function renderOrder() {
+  const r = state.result;
+  const ol = $('#orderList');
+  if (!r || !ol) return;
+  ol.innerHTML = '';
+  let n = 0;
+  r.colors.forEach((c, i) => {
+    const li = el('li');
+    const b = el('button');
+    b.type = 'button';
+    b.classList.toggle('on', state.focus === i);
+    const chip = el('span', 'chip');
+    chip.style.background = c.hex;
+    if (!c.label) n += 1;
+    const name = el('span', 'name', c.label || threadName(c) || `Color ${n}`);
+    const cuts = Math.max(0, (r.blocks[i] ? r.blocks[i].segments.length : 1) - 1);
+    const more = el('small', '', `${c.stitches.toLocaleString()} stitches` +
+      (cuts ? ` · ${cuts} cut${cuts === 1 ? '' : 's'}` : ''));
+    b.append(el('span', 'step', String(i + 1)), chip, name, more);
+    b.addEventListener('click', () => {
+      state.focus = state.focus === i ? null : i;
+      renderOrder();
+      show(true, sim.drawn < sim.total);
+      renderStatus();
+    });
+    li.append(b);
+    ol.append(li);
+  });
+}
+
+// The stitches screen fills the window like a program (and shows the status bar).
+function setWorkspace() {
+  const on = !!state.result && !$('#screen3').hidden && !$('#ready').hidden;
+  $('#statusBar').hidden = !on;
+  document.body.classList.toggle('workspace', on);
+  return on;
+}
+
+function renderStatus() {
+  const r = state.result;
+  if (!setWorkspace()) return;
+  const c = state.focus != null ? r.colors[state.focus] : null;
+  $('#statusHint').textContent = state.placing ? 'Click where the words should go.'
+    : c ? 'Showing one color. Click it again in the sewing order to see them all.'
+      : 'Click a part of the design to change it.';
+  $('#statusSize').textContent = `${r.stats.width_in} × ${r.stats.height_in} in`;
+  $('#statusStitches').textContent = `${totalStitches(r).toLocaleString()} stitches`;
+  const colors = new Set(r.colors.filter((x) => !x.label).map((x) => x.hex)).size;
+  $('#statusColors').textContent = `${colors} color${colors === 1 ? '' : 's'}`;
+  const pct = state.actual ? 'Actual size' : `${Math.round(view.z * 100)}%`;
+  $('#statusZoom').textContent = pct;
+  $('#zoomPct').textContent = state.actual ? '1:1' : `${Math.round(view.z * 100)}%`;
 }
 
 // The bar under the slider: one band per thread color, with a dark tick wherever the
@@ -875,8 +1001,10 @@ function pointAt(clientX, clientY) {
   const cv = $('#preview');
   const box = cv.getBoundingClientRect();
   const dpr = cv.width / box.width;
-  const x = (((clientX - box.left) * dpr) * sim.k - sim.ox) / sim.s;     // millimetres
-  const y = (((clientY - box.top) * dpr) * sim.k - sim.oy) / sim.s;
+  const px = ((clientX - box.left) * dpr - view.x) / view.z;            // picture pixels
+  const py = ((clientY - box.top) * dpr - view.y) / view.z;
+  const x = (px * sim.k - sim.ox) / sim.s;                               // millimetres
+  const y = (py * sim.k - sim.oy) / sim.s;
   return { x, y, at: [x / r.ref, y / r.ref] };
 }
 
@@ -1035,7 +1163,9 @@ function setupScreen3() {
     draw();
   });
   $('#undoBtn').addEventListener('click', () => { state.edits.pop(); startJob(true); });
+  setupZoom();
   $('#preview').addEventListener('click', (e) => {
+    if (view.dragged) { view.dragged = false; return; }
     if (!state.result || sim.playing) return;
     if (state.placing) {                       // putting new words where the click is
       const { at } = pointAt(e.clientX, e.clientY);
@@ -1143,7 +1273,23 @@ function renderDownload() {
   $('#instructionsBtn').href = `api/jobs/${state.jobId}/instructions.pdf`;
   $('#templatesBtn').href = `api/jobs/${state.jobId}/templates.pdf`;
   const btn = $('#downloadBtn');
-  if (file && file.ok) {
+  if (r.files_pending) {
+    // the preview came first; the machine files are being saved right after it
+    btn.removeAttribute('href');
+    btn.textContent = 'Saving your file…';
+    btn.style.pointerEvents = 'none';
+    btn.style.opacity = '.45';
+    $('#downloadNote').textContent = 'Just a moment.';
+    clearTimeout(state.filesTimer);
+    const job = state.jobId;
+    state.filesTimer = setTimeout(async () => {
+      try {
+        const j = await api(`api/jobs/${job}`);
+        if (job === state.jobId && j.result) state.result = j.result;
+      } catch { /* try again on the next tick */ }
+      if (job === state.jobId) renderDownload();
+    }, 600);
+  } else if (file && file.ok) {
     btn.href = `api/jobs/${state.jobId}/download/${fmt}`;
     btn.textContent = `Download ${fmt.toUpperCase()} file`;
     btn.style.pointerEvents = '';
@@ -1396,6 +1542,245 @@ async function init() {
   if (!state.options.thread_brands.some((b) => b.id === state.brand)) state.brand = state.options.thread_brands[0].id;
   renderChoices();
   renderAiLine();
+  renderMenus();
 }
+
+
+// ───────────────────────── zoom and pan with the mouse ─────────────────────────
+function setupZoom() {
+  const cv = $('#preview');
+  const dprOf = () => cv.width / cv.getBoundingClientRect().width;
+  // Wheel zooms the design (not the whole window): Ctrl is not needed, as in Hatch.
+  cv.addEventListener('wheel', (e) => {
+    if (!state.result || state.actual) return;
+    e.preventDefault();
+    const box = cv.getBoundingClientRect();
+    const d = dprOf();
+    zoomBy(Math.exp(-e.deltaY * 0.0015), (e.clientX - box.left) * d, (e.clientY - box.top) * d);
+  }, { passive: false });
+  let drag = null;
+  cv.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag || view.z <= 1) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    drag.moved = true;
+    cv.classList.add('panning');
+    const d = dprOf();
+    view.x = drag.vx + dx * d;
+    view.y = drag.vy + dy * d;
+    clampView();
+    show(false, sim.drawn < sim.total);
+  });
+  window.addEventListener('pointerup', () => {
+    if (drag && drag.moved) {
+      view.dragged = true;                 // the click that ends a drag is not a pick
+      setTimeout(() => { view.dragged = false; }, 0);
+      redrawView();
+    }
+    drag = null;
+    cv.classList.remove('panning');
+  });
+  $('#zoomInBtn').addEventListener('click', () => zoomBy(1.5));
+  $('#zoomOutBtn').addEventListener('click', () => zoomBy(1 / 1.5));
+  $('#zoomFitBtn').addEventListener('click', zoomFit);
+}
+
+// ───────────────────────── messages that come and go ─────────────────────────
+function toast(text, buttons = [], ms = 4500) {
+  const t = $('#toast');
+  t.innerHTML = '';
+  t.append(el('span', '', text));
+  for (const [label, fn] of buttons) {
+    const b = el('button', 'link', label);
+    b.type = 'button';
+    b.addEventListener('click', () => { t.hidden = true; fn(); });
+    t.append(b);
+  }
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+// ───────────────────────── the desktop program ─────────────────────────
+// In the program window, saving a file opens the Windows "Save as" box instead of a
+// browser download. In a web browser everything works as before.
+const desk = () => (window.pywebview && window.pywebview.api) || null;
+
+async function saveWithBox(href) {
+  toast('Getting your file ready…', [], 60000);
+  let res;
+  try { res = await desk().save_as(href); } catch { res = { saved: false }; }
+  if (res && res.saved) {
+    toast(`Saved ${res.name}`, [['Open it', () => desk().open_file(res.path)],
+      ['Show the folder', () => desk().show_folder(res.path)]], 8000);
+  } else if (res && res.error) {
+    toast(res.error);
+  } else {
+    $('#toast').hidden = true;
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[download]');
+  if (!a || !desk()) return;
+  const href = a.getAttribute('href');
+  if (!href || href === '#') return;
+  e.preventDefault();
+  saveWithBox(href);
+}, true);
+
+window.addEventListener('pywebviewready', () => {
+  document.body.classList.add('desktop');
+  renderMenus();
+});
+
+// ───────────────────────── the menu bar ─────────────────────────
+const hasDesign = () => !!state.result;
+const onStitches = () => hasDesign() && !$('#screen3').hidden && !$('#ready').hidden;
+function startOver(thenOpen) {
+  $('#again').click();
+  if (thenOpen) setTimeout(() => $('#fileInput').click(), 50);
+}
+function worksheetHref() {
+  const q = `brand=${encodeURIComponent(state.brand)}&machine=${encodeURIComponent(state.machine)}` +
+    `&color=${encodeURIComponent(state.garment.slice(1))}`;
+  return `api/jobs/${state.jobId}/worksheet.pdf?${q}`;
+}
+function printWorksheet() {
+  if (desk()) saveWithBox(worksheetHref());
+  else window.open(worksheetHref(), '_blank');
+}
+function showShortcuts() {
+  const lines = MENUS.flatMap((m) => m.items.filter((i) => i && i.key && (!i.desktop || desk()))
+    .map((i) => `${i.key}  ${i.label.replace('…', '')}`));
+  alert('Keyboard shortcuts\n\n' + lines.join('\n'));
+}
+
+const MENUS = [
+  { label: 'File', items: [
+    { label: 'New design', key: 'Ctrl+N', run: () => startOver(false) },
+    { label: 'Open a picture…', key: 'Ctrl+O', run: () => startOver(true) },
+    { label: 'My projects…', run: () => showProjects() },
+    null,
+    { label: 'Save to My projects', key: 'Ctrl+S', when: () => !!state.jobId && hasDesign(),
+      run: async () => { await saveProject(); toast('Saved to My projects.'); } },
+    { label: 'Save for my machine…', key: 'Ctrl+E', when: hasDesign, run: () => go(4) },
+    { label: 'Print the worksheet…', key: 'Ctrl+P', when: () => !!state.jobId && hasDesign(), run: printWorksheet },
+    null,
+    { label: 'Close the program', desktop: true, run: () => desk().quit() },
+  ] },
+  { label: 'Edit', items: [
+    { label: 'Undo last change', key: 'Ctrl+Z', when: () => onStitches() && state.edits.length > 0,
+      run: () => $('#undoBtn').click() },
+    { label: 'Add words…', when: onStitches, run: () => $('#addWordsBtn').click() },
+    null,
+    { label: 'Settings…', run: () => openSettings() },
+  ] },
+  { label: 'View', items: [
+    { label: 'Zoom in', key: 'Z', when: onStitches, run: () => zoomBy(1.5) },
+    { label: 'Zoom out', key: 'Shift+Z', when: onStitches, run: () => zoomBy(1 / 1.5) },
+    { label: 'Fit the design', key: '0', when: onStitches, run: zoomFit },
+    { label: 'Actual size', key: '1', when: onStitches, check: () => state.actual, run: () => $('#actualBtn').click() },
+    null,
+    { label: 'Watch it sew', key: 'Space', when: onStitches, run: playSim },
+    { label: 'Sewing order list', when: onStitches, check: () => !document.body.classList.contains('noOrder'),
+      run: () => { document.body.classList.toggle('noOrder'); draw(); } },
+    { label: 'Show all colors', key: 'Esc', when: () => onStitches() && state.focus != null,
+      run: () => { state.focus = null; draw(); } },
+    null,
+    { label: 'Full screen', key: 'F11', desktop: true, run: () => desk().toggle_full_screen() },
+  ] },
+  { label: 'Design', items: [
+    { label: 'Bigger', key: ']', when: onStitches, run: () => $('#bigger').click() },
+    { label: 'Smaller', key: '[', when: onStitches, run: () => $('#smaller').click() },
+    { label: 'More thread colors', when: onStitches, run: () => $('#more').click() },
+    { label: 'Fewer thread colors', when: onStitches, run: () => $('#fewer').click() },
+    null,
+    { label: 'Make the stitches again', when: onStitches, run: () => startJob(true) },
+    { label: 'Back to the clean-up step', when: onStitches, run: () => $('#back3').click() },
+  ] },
+  { label: 'Help', items: [
+    { label: 'Keyboard shortcuts', key: 'F1', run: showShortcuts },
+    { label: 'About this program', run: () => toast(`AI Embroidery Digitizer, version ${(state.options && state.options.version) || ''}`) },
+  ] },
+];
+
+function closeMenus() {
+  document.querySelectorAll('.menubar .menu.open').forEach((m) => m.classList.remove('open'));
+}
+
+function renderMenus() {
+  const bar = $('#menubar');
+  bar.innerHTML = '';
+  for (const m of MENUS) {
+    const wrap = el('div', 'menu');
+    const top = el('button', 'top', m.label);
+    top.type = 'button';
+    const list = el('div', 'drop');
+    list.setAttribute('role', 'menu');
+    top.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const was = wrap.classList.contains('open');
+      closeMenus();
+      if (!was) { fillMenu(m, list); wrap.classList.add('open'); }
+    });
+    top.addEventListener('mouseenter', () => {
+      if (bar.querySelector('.menu.open') && !wrap.classList.contains('open')) {
+        closeMenus(); fillMenu(m, list); wrap.classList.add('open');
+      }
+    });
+    wrap.append(top, list);
+    bar.append(wrap);
+  }
+}
+
+function fillMenu(m, list) {
+  list.innerHTML = '';
+  for (const i of m.items) {
+    if (i === null) { list.append(el('hr')); continue; }
+    if (i.desktop && !desk()) continue;
+    const b = el('button', 'item');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    const ok = !i.when || i.when();
+    b.disabled = !ok;
+    b.append(el('span', 'tick', i.check && i.check() ? '✓' : ''), el('span', 'label', i.label),
+      el('span', 'key', i.key || ''));
+    b.addEventListener('click', () => { closeMenus(); i.run(); });
+    list.append(b);
+  }
+}
+
+document.addEventListener('click', closeMenus);
+
+// Keyboard shortcuts, the same ones the menus show.
+document.addEventListener('keydown', (e) => {
+  const t = e.target;
+  const typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+  if (e.key === 'Escape') {
+    if (document.querySelector('.menubar .menu.open')) { closeMenus(); return; }
+    if (onStitches() && state.focus != null && !typing) { state.focus = null; draw(); return; }
+  }
+  let key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  if (key === ' ') key = 'Space';
+  const combo = (e.ctrlKey || e.metaKey ? 'Ctrl+' : '') + (e.shiftKey && key.length > 1 ? 'Shift+' : '')
+    + (e.shiftKey && key === 'Z' ? 'Shift+' : '') + key;
+  if (typing && !combo.startsWith('Ctrl+')) return;
+  if (typing && /^Ctrl\+[ZACVX]$/.test(combo)) return;          // let text boxes undo and paste
+  for (const m of MENUS) {
+    for (const i of m.items) {
+      if (!i || i.key !== combo || (i.desktop && !desk())) continue;
+      if (i.when && !i.when()) return;
+      e.preventDefault();
+      i.run();
+      return;
+    }
+  }
+});
 
 init();

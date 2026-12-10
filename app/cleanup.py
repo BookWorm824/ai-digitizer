@@ -204,6 +204,9 @@ def picture_to_stitch(job_dir: Path, version_id: str,
     png = (job_dir / f"{version_id}.png").read_bytes()
     # Only the pay-as-you-go path draws low-quality previews, so only it needs a polish.
     if settings.load()["final_polish"] and _using_api():
+        done = job_dir / f"final_{version_id}.png"
+        if done.exists():               # polished once already (every change reuses it)
+            return done.read_bytes()
         if progress:
             progress("Polishing your art…")
         polished = optimize.polish(png, ctx)

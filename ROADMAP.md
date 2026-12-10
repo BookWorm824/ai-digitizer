@@ -1,0 +1,232 @@
+# Roadmap: the ultimate digitizer
+
+Set by Lauren on 2026-12-10. Lauren OKed it the same day; **Step 1 is under way.**
+- "Build this out to the ultimate digitizer program."
+- "I still want AI to digitize, but I want the option to adjust manually."
+- "We need to make it dummy proof."
+- "Beginner friendly, but the most powerful digitizing software."
+- "Computer software rather than web based."
+
+Training behind this plan (12-10): Wilcom, Hatch, Embrilliance and Embroidery Legacy (their
+sites and help pages), 29 tutorial transcripts on fixing auto-digitized designs, and about
+65 sources on guardrails and beginner-friendly design. Notes are in `research_notes/Manual
+editing/` on Lauren's PC; the main points are below.
+
+## The big idea
+
+1. **The AI does everything first.** Pressing Next on every screen still gives a good file.
+2. **Everything can be adjusted by hand afterwards, in one program.** It has three levels:
+   - **Simple** (the default): click a part to get a small card with plain choices.
+   - **Show more:** the same card opens up to show the exact settings.
+   - **Expert:** the full professional toolset, including drawing new pieces point by point.
+
+   All three levels work on the same design. Simple only hides tools; it never takes power
+   away.
+3. **Dummy proof.** There are three kinds of limit:
+   - **Machine limits** (for example, no stitch longer than 12 mm): always fixed, in every
+     level.
+   - **Quality limits** (satin width, density, tiny letters, thin lines on towels, stacked
+     layers):
+     - Beginners: fixed automatically, with a short note saying what changed.
+     - Experts: a warning with a one-click fix, which they can override. Every override is
+       printed on the worksheet and checked again if the size or fabric changes.
+   - **Style choices:** free in every level.
+4. **Nothing gets lost.**
+   - Undo and redo for everything.
+   - "Back to automatic" for one part or the whole design.
+   - Autosave and earlier versions.
+   - The AI never undoes a hand edit.
+   - Stitches are always rebuilt from the shapes, so resizing never spoils a design.
+5. **Every round still starts with a training session.** Then tests, a bench run, and
+   before/after pictures.
+
+What teachers fix most often after auto-digitizing (out of 10 cleanup tutorials):
+1. sewing order and grouping by colour
+2. deleting what shouldn't sew
+3. stitch type per part
+4. stitch direction
+5. density
+6. reshaping edges
+7. merging colours
+8. fabric settings
+9. start/end points and trims
+10. overlaps
+
+The plan puts these first.
+
+## What embroiderers complain about and wish for (12-10 research)
+
+Read-only research on about 865 real comments and reviews:
+- 47 Facebook threads (about 600 comments) in beginner, Hatch-user and small-business
+  embroidery groups.
+- Hacker News threads, and Ink/Stitch's GitHub requests ranked by votes.
+- YouTube comments on 12 software review videos.
+- Trustpilot, the Pulse forum, t-shirtforums and PatternReview excerpts.
+- Make: magazine's software comparison.
+
+Reddit blocks automated reading, so it isn't included. Instagram added nothing: the posts
+were almost all ads with no real user comments. The notes are in
+`research_notes/Complaints and wishes/` on Lauren's PC.
+
+**Biggest complaints, most often first:**
+1. Price: paid upgrades, subscriptions, and add-ons sold separately.
+2. Auto-digitizing that needs nearly everything fixed by hand (dense, wrong paths, bad
+   lettering).
+3. A steep learning curve: months to learn, or a paid course first.
+4. Files that won't open in other programs, even ones from the same company.
+5. Licences, USB dongles, online check-ins, and programs that stop working on new
+   Windows.
+6. Crashes that lose work, and lag on big designs.
+7. Small lettering that comes out wonky, and no way to use the customer's own font.
+8. Puckering after resizing: the stitch count stays the same.
+9. Screens that look like Windows 95.
+10. Outsourced files that come back with 26–35 trims, or late, and cost $13 to £50+ for a
+    simple logo.
+11. On Facebook: Hatch crashing "5-6 times" a day, so people save after every small change.
+    Teaching videos are "too fast and technical", and beginners turn density up to fix
+    puckers, which makes it worse.
+
+**Most wanted:**
+1. Auto-digitizing that sews well, with easy fixes by hand on top. People say "combine
+   both", which is this roadmap's big idea.
+2. One price, no subscription.
+3. Any picture to stitches in one step.
+4. A preview that matches the real sew-out.
+5. Small lettering that reads, and any font turned into good satin.
+6. Resizing that recalculates density and underlay.
+7. Open and save every format, and turn bought DST files back into editable shapes.
+8. Splitting designs for small hoops.
+9. Correct thread charts and brand conversion.
+10. Plain teaching inside the app.
+11. Autosave.
+12. A stitch count and run time for quoting.
+13. On Facebook:
+    - A free trial, even one file, before paying.
+    - A check before sewing any file (bought, outsourced or AI-made): dense spots, trims,
+      gaps, and a simulated sew-out.
+    - Fabric presets with pucker warnings.
+    - Small tools: copy around a circle, a remove-overlaps that works on satins, knockdown.
+
+**Professionals vs hobbyists:**
+- **Professionals** judge by the sew-out: right the first time, few trims, small text that
+  reads, the client's exact font, DST files that load on Tajima machines, and numbers for
+  quoting. They are the hardest on auto-digitizing.
+- **Hobbyists** want a low one-time price, "JPG to embroidery", and simple explanations.
+
+**What this changes in the plan:**
+- **Already our strengths; keep them:**
+  - Works offline with no account, no dongle and no subscription (ChatGPT stays optional).
+  - Stitches are rebuilt from shapes, so resizing recalculates.
+  - Every file is read back and checked before it's offered.
+- **Moved up:** autosave and crash recovery (Step 1/2), the live cost line with run time
+  for quoting (Step 2), and plain "why" explanations on every automatic choice (Step 2).
+- **Added to Step 5:**
+  - Open any embroidery file and turn a bought DST back into editable shapes.
+  - Use any font installed on the computer as satin lettering.
+  - "Check any file": open a bought or outsourced design and get the same problems list
+    and sew-out preview.
+  - Copy a shape evenly around a circle.
+- **Teaching:** written steps beside the screens, at the user's own pace, not only videos.
+  A "why is it puckering?" helper that never suggests simply making it denser.
+- **Bench targets for pros:** fewer trims (the user's production files are the standard)
+  and DST files that load cleanly on Tajima.
+
+## Step 1: a real program, and fast changes
+
+**Done 12-10 (not pushed yet):**
+- The program window: its own window, title bar and taskbar icon, opened by `start.bat`
+  and a desktop / Start Menu shortcut. Windows' own Save box is used for files.
+- Menus with shortcuts: File, Edit, View, Design and Help.
+- The workspace: the sewing order on the left, where clicking a colour shows only that
+  colour's stitches. The design is in the middle, with scroll to zoom, drag to pan, and
+  Fit. Settings are on the right, and a status bar runs along the bottom.
+- Fast changes: a change on a 10-inch design now takes 5.5 s instead of 18–22 s, and
+  under a second on a small one. The machine files are saved just after the preview.
+
+**Still to do in Step 1:** redo; autosave and crash recovery; trims and sewing time in the
+status bar; drag and drop from File Explorer into the window; a one-time "hold a ruler to
+the screen" step so Actual size is exact.
+
+- **Its own program window** with a desktop and Start Menu icon. It opens by itself and
+  works offline; no browser tab.
+- **A menu bar:** File (New, Open, Save, Export, Print worksheet), Edit (Undo, Redo),
+  View (Zoom, Realistic view, Watch it sew), Help.
+- **A workspace laid out like Wilcom and Hatch:**
+  - The design in the middle, with zoom and pan.
+  - The sewing order on the left.
+  - Settings for the selected part on the right.
+  - A status bar: stitches, colours, trims, sewing time, and the green/yellow/red light.
+- **New design keeps today's guided steps** (Picture, Clean up, Stitches, Download), and then
+  lands in the workspace.
+- **Fast changes:** the program remembers its earlier work and rebuilds only the stitches
+  after a change. A change should show in about a second, not 10.
+- How: the tested drawing and stitch engine stays as it is. The screens move into a
+  program window (the way Cricut Design Space is built), so no stitch work is thrown away.
+
+## Step 2: simple adjusting (the click card)
+
+Click any part to get a small card:
+- **Stitch look:** "Smooth and shiny" (satin), "Flat and woven" (fill), "Outline only",
+  "Don't sew". A choice that would sew badly is greyed out with a one-line reason; for
+  example, satin too wide is split automatically.
+- **Turn the stitches:** a handle you drag across the part. It shows degrees, snaps to
+  15-degree steps, and has "Back to automatic".
+- **Colour,** with "use one thread for both" (merge colours) and a "threads I own" chart.
+- **Back to automatic** for this part.
+
+For the whole design:
+- "What are you sewing on?" (we have this).
+- Softer/denser (we have this; it gets limits and a warning colour near the ends).
+- **Tidy sewing order.**
+- **Remove tiny pieces:** shows what will go before it goes.
+- **Problems list:** each problem jumps to its spot and has a "Fix it" button (too dense,
+  tiny stitches, small text, long jumps).
+- **Watch it sew** (we have this), and realistic view on/off.
+- A **live cost** line: stitches, colour changes, trims and minutes, updated with every
+  change.
+- First-use tips, with "don't show again".
+
+## Step 3: "Show more" (the same card, opened up)
+
+- Exact density, underlay and pull compensation, split satin.
+- Start and end points (a green and a red marker you drag).
+- **Sewing order list:** drag to reorder, "sew first", "sew last", with colour-change and
+  trim counts.
+- **Fix an edge:** move or add points, and a knife to cut off spill.
+- **Draw it:** a pen to add or redraw a part the AI got wrong. Lines snap and join, and safe
+  settings are applied automatically (the idea comes from Design Doodler).
+- Smart join: pieces that touch never trim between them.
+
+## Step 4: expert workspace
+
+- Draw new pieces point by point: fill, satin column, running line. This includes curves and
+  several stitch-direction lines in one piece.
+- Every setting as numbers; saved styles ("my polo satin").
+- Trim and connector control, tie-ins and tie-offs, stops.
+- Remove overlaps and hidden stitches; edit single stitches.
+- Snap, grids, guides, align and distribute, mirror and repeat.
+
+## Step 5: new stitch power and features (ranked; each gets its own training round)
+
+1. Contour, offset and spiral fills with even density (Wilcom, EmbroideryTrace).
+2. Knockdown (a flat base under the design) for towels, fleece and plush; basting.
+3. Less pull compensation on a side that sits on an earlier colour (Wilcom 2026).
+4. Lettering power: text on arcs and shapes, monogram templates, centre-out caps (we have
+   that last one), a minimum size for every font.
+5. Appliqué: placement line, tack-down and cover stitch, plus cut files for Cricut and
+   ScanNCut.
+6. Splitting big designs over several hoopings.
+7. Picture clean-up: an area closed in by a black outline becomes one colour.
+8. Diagonal return rows in turning fills; negative underlay inset where columns join.
+9. Photo stitch, fancy textured fills, smooth colour blends.
+10. Design library, merging designs, and a transparent PNG for product listings.
+11. Open any embroidery file (PES, DST, JEF, EXP, VP3, HUS…) and turn a bought DST back into
+    editable shapes (wished for in the 12-10 research).
+12. Any font installed on the computer, sewn as clean satin lettering (wished for in the
+    12-10 research).
+
+## Order of work
+
+Step 1 comes first, because every adjusting tool needs the program layout and fast changes.
+Steps 2-4 build on it. Step 5 rounds can slot in between. Each round: training first, then
+tests, the bench, pictures, and a diary entry.

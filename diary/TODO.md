@@ -4,12 +4,49 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-09 10:50
+Last updated: 2026-12-10 (afternoon, pushed Step 1 part 1)
 
 ## Waiting on Lauren
-- (nothing right now)
+- Try the new program window: close the app, run `start.bat` once (it makes a desktop and
+  Start Menu icon), and say what feels wrong or missing.
 
 ## To do
+- [ ] **In progress 12-10 - the big goal** (Lauren: "build this out to the ultimate digitizer
+      program - I still want AI to digitize, but I want the option to adjust manually - but
+      we need to make it dummy proof"). AI digitizes first; then easy manual adjusting on the
+      Stitch screen (today: click an area -> change colour / outline only / delete, plus
+      undo). Guardrails so nothing she picks can make a file that sews badly. Training
+      session first (how beginner editors do it), then a plan for Lauren to OK.
+      Training DONE 12-10; the plan is `ROADMAP.md`. Lauren OKed it ("Yes, start Step 1").
+      **In progress: Step 1.** Done and pushed 12-10 (Lauren: "Push it"):
+      - Own program window (pywebview), opened by start.bat and a desktop/Start Menu icon.
+      - Menus with shortcuts.
+      - Workspace: sewing order left, zoom/pan canvas, settings right, status bar.
+      - Fast changes: 5.5 s instead of 18-22 s at 10 in.
+      Still to do in Step 1: redo, autosave and crash recovery, trims and sewing time in
+      the status bar, drag and drop from Explorer, screen ruler for exact Actual size.
+- [ ] **In progress 12-10** (Lauren: "send out agents to reddit, fb, ig etc to see what
+      embroidery people and digitizers biggest complaints are that use these programs and
+      wish items are"). Three helpers: Reddit; Facebook/Instagram (read only); forums and
+      review sites. Results go into ROADMAP.md.
+      Reddit refused automated reading (Hacker News, GitHub and reviews used instead);
+      forums/reviews done (about 205 comments). Both are folded into ROADMAP.md.
+      Facebook done (47 threads, about 600 comments) and folded in; Instagram had only ads.
+      Research DONE 12-10.
+      Lauren also sent hatchembroidery.com and embrilliance.com/welcome-to-embrilliance-ag
+      to study as part of this training ("more features to add": list their features and
+      add the useful ones to our plan).
+      Lauren: "we want beginner friendly - but we want this to be the most powerful
+      digitizing software". So: simple by default, with full expert power one step away.
+      Also to study: embroiderylegacy.com digitizing and Design Doodler pages.
+      Lauren: "build this more as computer software rather than web based" - its own
+      program window, desktop icon, menus and toolbars like Wilcom/Hatch, not a browser tab.
+- [ ] Ideas from Wilcom (12-10, ranked; see that day's diary entry):
+  - [ ] Contour / offset / spiral fills with even density (also an EmbroideryTrace idea).
+  - [ ] Pull compensation per side: less where a side lies over an earlier fill.
+  - [ ] Picture clean-up: an area closed in by a black outline becomes one colour.
+  - [ ] Diagonal return rows in turning fills.
+  - [ ] Negative underlay inset where two satin columns join.
 - [ ] Ideas from EmbroideryTrace (12-09, see that day's diary entries):
   - [ ] Click an area -> choose its stitch look in plain words: "Smooth and shiny" (satin),
         "Flat and woven" (fill), "Thin line" (running).
@@ -23,6 +60,7 @@ Last updated: 2026-12-09 10:50
   - [ ] Frosting concave corners on the bakery design; the bakery 'mi' mark.
 
 ## Done
+- [x] 12-10: studied wilcom.com (Lauren sent the link): what we match, ranked gaps.
 - [x] 12-09: turning fills: fill rows bend with long curved bands (`turning.py`), with a
       training session first, 14 tests, two new bench designs (rainbow, fish). Pushed 12-09 ("Push it").
 - [x] 12-09: studied two more reels Lauren sent (auto vs manual trout; second

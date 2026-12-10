@@ -7,6 +7,10 @@ and hand it the picture the user chose.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import Callable
 
@@ -18,6 +22,32 @@ from . import (aiplan, analyze, classify, clean, edits as edits_stage, export, i
 from .common import PipelineError, hex_of
 
 __all__ = ["run_pipeline", "PipelineError"]
+
+# The picture work (intake through classify, plus any ChatGPT plan and review) for the last
+# few designs. A change made on the preview (an edit, a new colour for one part) reuses it and
+# only lays the stitches again, so it shows in a second or two instead of starting over.
+PREP_KEEP = 4
+_PREP: "OrderedDict[str, dict]" = OrderedDict()
+_PREP_LOCK = threading.Lock()
+
+
+def _prep_key(data: bytes, **settings) -> str:
+    h = hashlib.sha1(data)
+    h.update(json.dumps(settings, sort_keys=True, default=str).encode())
+    return h.hexdigest()
+
+
+def _copy_classified(c: dict) -> dict:
+    """A copy whose lists and object dicts can be changed without touching the kept one
+    (the shapes themselves never change)."""
+    return dict(c, objects=[dict(o) for o in c["objects"]], order=list(c["order"]),
+                rows=[dict(r) for r in c.get("rows", [])])
+
+
+def forget_prepared() -> None:
+    with _PREP_LOCK:
+        _PREP.clear()
+
 
 # What the user sees while each stage runs.
 LABELS = {
@@ -41,8 +71,14 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                  edits: list | None = None, project: dict | None = None,
                  letters: str = "auto", ai_assist: bool = False, ai_review: bool = True,
                  garment: str | None = None,
-                 progress: Callable[[str], None] | None = None, debug: bool = True) -> dict:
-    """Run every stage and return a JSON-able summary. Files land in out_dir."""
+                 progress: Callable[[str], None] | None = None, debug: bool = True,
+                 reuse: bool = False, files_later: bool = False) -> dict:
+    """Run every stage and return a JSON-able summary. Files land in out_dir.
+    With `reuse`, the picture work for the same picture and settings is kept and reused
+    (the app turns this on, so changes made on the preview show quickly). With
+    `files_later`, nothing is saved yet (the app draws the stitches itself); the summary's
+    "_write_files" saves the preview picture and the machine files when called, and returns what to fill in ("files", the project's "dieline" and
+    "extras", and any red "messages")."""
     out_dir = Path(out_dir)
     debug_dir = out_dir / "debug" if debug else None
     project = ith.normalize(project)
@@ -73,62 +109,76 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         if progress:
             progress(LABELS[stage])
 
-    say("intake")
-    img = intake.run(data, debug_dir)
-    if rules.get("auto_simplify", True):
-        # fine pen drawings (window panes, stonework, leafy trees) are redrawn for their
-        # stitched size first; art that is already bold enough passes through unchanged
-        simple = simplify.run(img, fit_w_mm, fit_h_mm, debug_dir)
-        if simple is not None:
-            img = simple
-            rules["drawn_line_mm"] = simple.get("line_mm", simplify.LINE_W_MM)  # its lines
-    say("clean")
-    cleaned = clean.run(img, fit_w_mm, fit_h_mm, rules, debug_dir)
-    say("vectorize")
-    vec = vectorize.run(cleaned, fit_w_mm, fit_h_mm, rules, debug_dir)
-    vec["inside_color"] = cleaned.get("inside_color")
-    say("classify")
-    if letters not in ("auto", "retype", "trace"):
-        letters = "auto"
-    classified = classify.run(vec, rules, debug_dir, text=(hints or {}).get("text"),
-                              letters=letters)
-    inside_c = cleaned.get("inside_color")
-    if (cleaned.get("squeezed") and inside_c is not None
-            and not any(o["color"] == inside_c for o in classified["objects"])):
-        # The slot kept for blank areas went unused (they were all the insides of letters,
-        # left as open fabric), but it cost the design a color: clean up again without it.
-        rules = dict(rules, max_colors=rules["max_colors"] + 1)
+    key = _prep_key(data, fit=(round(fit_w_mm, 3), round(fit_h_mm, 3)), fabric=fabric["id"],
+                    rules=rules, hints=hints or {}, letters=letters, ai=bool(ai_assist),
+                    review=bool(ai_review))
+    with _PREP_LOCK:
+        kept = _PREP.get(key) if reuse else None
+        if kept is not None:
+            _PREP.move_to_end(key)
+    if kept is not None:
+        rules = dict(kept["rules"])
+        classified, palette0, ref = _copy_classified(kept["classified"]), kept["palette"], kept["ref"]
+        cleaned_inside, ai_info = kept["inside"], dict(kept["ai_info"])
+        ai_plan = vec = None
+    else:
+        say("intake")
+        img = intake.run(data, debug_dir)
+        if rules.get("auto_simplify", True):
+            # fine pen drawings (window panes, stonework, leafy trees) are redrawn for their
+            # stitched size first; art that is already bold enough passes through unchanged
+            simple = simplify.run(img, fit_w_mm, fit_h_mm, debug_dir)
+            if simple is not None:
+                img = simple
+                rules["drawn_line_mm"] = simple.get("line_mm", simplify.LINE_W_MM)  # its lines
+        say("clean")
         cleaned = clean.run(img, fit_w_mm, fit_h_mm, rules, debug_dir)
+        say("vectorize")
         vec = vectorize.run(cleaned, fit_w_mm, fit_h_mm, rules, debug_dir)
         vec["inside_color"] = cleaned.get("inside_color")
+        say("classify")
+        if letters not in ("auto", "retype", "trace"):
+            letters = "auto"
         classified = classify.run(vec, rules, debug_dir, text=(hints or {}).get("text"),
                                   letters=letters)
-        rules["max_colors"] -= 1
-
-    # ChatGPT as the digitizer's judgment (aiplan.py): what each part is and how to sew it.
-    ai_info = {"used": False, "reviewed": False, "notes": [], "problem": None}
-    size_text = f"{max(fit_w_mm, fit_h_mm) / config.MM_PER_INCH:.1f} inches across"
-    fabric_text = f"a {fabric['name'].lower()}"
-    ai_plan = None
-    if ai_assist:
-        say("plan")
-        try:
-            ai_plan = aiplan.make_plan(vec, size_text, fabric_text)
-        except ai.AIUnavailable as e:
-            ai_info["problem"] = e.reason
-        if ai_plan:
-            if debug_dir is not None:
-                debug_dir.mkdir(parents=True, exist_ok=True)
-                (debug_dir / "06a_ai_plan_map.png").write_bytes(ai_plan["png"])
-            ai_info["used"] = True
-            ai_info["notes"] = list(ai_plan["notes"])
-            say("classify")
+        inside_c = cleaned.get("inside_color")
+        if (cleaned.get("squeezed") and inside_c is not None
+                and not any(o["color"] == inside_c for o in classified["objects"])):
+            # The slot kept for blank areas went unused (they were all the insides of letters,
+            # left as open fabric), but it cost the design a color: clean up again without it.
+            rules = dict(rules, max_colors=rules["max_colors"] + 1)
+            cleaned = clean.run(img, fit_w_mm, fit_h_mm, rules, debug_dir)
+            vec = vectorize.run(cleaned, fit_w_mm, fit_h_mm, rules, debug_dir)
+            vec["inside_color"] = cleaned.get("inside_color")
             classified = classify.run(vec, rules, debug_dir, text=(hints or {}).get("text"),
-                                      letters=letters, plan=ai_plan)
+                                      letters=letters)
+            rules["max_colors"] -= 1
 
-    palette0 = list(cleaned["palette"])
-    bx0, by0, bx1, by1 = vec["bounds"]
-    ref = max(bx1 - bx0, by1 - by0)         # what click positions are fractions of
+        # ChatGPT as the digitizer's judgment (aiplan.py): what each part is and how to sew it.
+        ai_info = {"used": False, "reviewed": False, "notes": [], "problem": None}
+        size_text = f"{max(fit_w_mm, fit_h_mm) / config.MM_PER_INCH:.1f} inches across"
+        fabric_text = f"a {fabric['name'].lower()}"
+        ai_plan = None
+        if ai_assist:
+            say("plan")
+            try:
+                ai_plan = aiplan.make_plan(vec, size_text, fabric_text)
+            except ai.AIUnavailable as e:
+                ai_info["problem"] = e.reason
+            if ai_plan:
+                if debug_dir is not None:
+                    debug_dir.mkdir(parents=True, exist_ok=True)
+                    (debug_dir / "06a_ai_plan_map.png").write_bytes(ai_plan["png"])
+                ai_info["used"] = True
+                ai_info["notes"] = list(ai_plan["notes"])
+                say("classify")
+                classified = classify.run(vec, rules, debug_dir, text=(hints or {}).get("text"),
+                                          letters=letters, plan=ai_plan)
+
+        palette0 = list(cleaned["palette"])
+        bx0, by0, bx1, by1 = vec["bounds"]
+        ref = max(bx1 - bx0, by1 - by0)         # what click positions are fractions of
+        cleaned_inside = cleaned["inside"]
 
     def build(classified):
         palette, applied = list(palette0), 0
@@ -145,7 +195,8 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         plan = sequence.run(stitched, palette, rules, classified["order"], debug_dir)
         return classified, palette, applied, stitched, plan
 
-    classified, palette, applied, stitched, plan = build(classified)
+    base = classified                       # the design before the user's own changes
+    classified, palette, applied, stitched, plan = build(_copy_classified(base))
     if ai_plan and ai_review:
         # one round of review: ChatGPT looks at the stitches and names what would sew badly
         say("review")
@@ -163,7 +214,15 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                 say("classify")
                 again = classify.run(vec, rules, debug_dir, text=(hints or {}).get("text"),
                                      letters=letters, plan=ai_plan)
-                classified, palette, applied, stitched, plan = build(again)
+                base = again
+                classified, palette, applied, stitched, plan = build(_copy_classified(base))
+    if reuse and kept is None:
+        with _PREP_LOCK:
+            _PREP[key] = {"rules": dict(rules), "classified": _copy_classified(base),
+                          "palette": list(palette0), "ref": ref, "inside": cleaned_inside,
+                          "ai_info": dict(ai_info)}
+            while len(_PREP) > PREP_KEEP:
+                _PREP.popitem(last=False)
     made = None
     if project:                 # wrap the construction steps around the decoration
         decoration = unary_union([o["shape"] for o in stitched["objects"] if o.get("shape") is not None])
@@ -172,27 +231,49 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
     check = validate.run(plan, stitched, classified, fabric, config.hoops(), rules,
                          dict(hints or {}, density=density), debug_dir)
     say("export")
-    exported = export.run(plan, out_dir, name, debug_dir)
-    dieline, extras = {}, {}
-    if made:                    # the placement line alone, as its own file, for cutting to shape
-        dieline = export.write_files(made["dieline_plan"], out_dir, f"{name} dieline")
-        for key, extra in made["extras"].items():     # parts sewn as their own file (plush ears)
-            extras[key] = {"title": extra["title"],
-                           "files": export.write_files(extra["plan"], out_dir, f"{name} {key}")}
+    preview_path = str(out_dir / f"{name}_preview.png")
+    if made:
         for text in made["problems"]:
             check["messages"].append({"level": "red", "text": text, "fixes": []})
             check["status"] = "red"
 
-    for fmt, info in exported["files"].items():
-        if not info["ok"]:
-            check["messages"].append({
-                "level": "red",
+    def write_all() -> dict:
+        """Write the machine files (and a project's extra files). Returns the parts of the
+        summary that depend on them, plus any file that failed its safety check."""
+        export.preview(plan, out_dir, name, debug_dir)
+        files = export.write_files(plan, out_dir, name)
+        dieline, extras = {}, {}
+        if made:                # the placement line alone, as its own file, for cutting to shape
+            dieline = export.write_files(made["dieline_plan"], out_dir, f"{name} dieline")
+            for k, extra in made["extras"].items():   # parts sewn as their own file (plush ears)
+                extras[k] = {"title": extra["title"],
+                             "files": export.write_files(extra["plan"], out_dir, f"{name} {k}")}
+        bad = [{"level": "red",
                 "text": f"The {fmt.upper()} file didn't pass its safety check, so don't sew it. "
-                        "Please try again.", "fixes": []})
+                        "Please try again.", "fixes": []}
+               for fmt, info in files.items() if not info["ok"]]
+        return {
+            "files": {fmt: {"ok": info["ok"], "path": info["path"], "stitches": info["stitches"]}
+                      for fmt, info in files.items()},
+            "dieline": {fmt: {"ok": info["ok"], "path": info["path"]}
+                        for fmt, info in dieline.items()},
+            "extras": {k: {"title": e["title"],
+                           "files": {fmt: {"ok": info["ok"], "path": info["path"]}
+                                     for fmt, info in e["files"].items()}}
+                       for k, e in extras.items()},
+            "messages": bad,
+        }
+
+    if files_later:
+        written = {"files": {}, "dieline": {}, "extras": {}, "messages": []}
+    else:
+        written = write_all()
+        for m in written["messages"]:
+            check["messages"].append(m)
             check["status"] = "red"
 
     w, h = check["width_mm"], check["height_mm"]
-    return {
+    result = {
         "name": name,
         "stats": {
             "width_mm": round(w, 1), "height_mm": round(h, 1),
@@ -209,7 +290,7 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         "check": {"status": check["status"], "messages": check["messages"],
                   "hoop": check["hoop"]["name"] if check["hoop"] else None},
         "density": density,
-        "inside": cleaned["inside"],
+        "inside": cleaned_inside,
         "drop_text_mm": rules.get("drop_text_mm", 0.0),
         "project": None if not made else {
             "type": made["type"], "name": made["name"], "shape": made["shape"],
@@ -219,12 +300,8 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
             "pieces": [{"name": p["name"],
                         "ring": [round(v, 2) for xy in p["shape"].exterior.coords for v in xy]}
                        for p in made["pieces"]],
-            "dieline": {fmt: {"ok": info["ok"], "path": info["path"]}
-                        for fmt, info in dieline.items()},
-            "extras": {key: {"title": e["title"],
-                             "files": {fmt: {"ok": info["ok"], "path": info["path"]}
-                                       for fmt, info in e["files"].items()}}
-                       for key, e in extras.items()},
+            "dieline": written["dieline"],
+            "extras": written["extras"],
         },
         "fabric": {"id": fabric["id"], "name": fabric["name"],
                    "stabilizer": (made or {}).get("stabilizer") or fabric["stabilizer"],
@@ -244,7 +321,10 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                     "segments": [[round(v, 2) for p in sg for v in p] for sg in b["segments"]]}
                    for b in plan["blocks"]],
         "bounds": [round(v, 2) for v in plan["bounds"]],
-        "files": {fmt: {"ok": info["ok"], "path": info["path"], "stitches": info["stitches"]}
-                  for fmt, info in exported["files"].items()},
-        "preview": exported["preview"],
+        "files": written["files"],
+        "files_pending": files_later,
+        "preview": preview_path,
     }
+    if files_later:
+        result["_write_files"] = write_all      # the caller runs this next (not JSON-able)
+    return result

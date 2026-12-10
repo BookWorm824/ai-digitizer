@@ -1,7 +1,8 @@
-"""Start the app:  python -m app   (start.bat does this for you).
+"""Start the app:  python -m app   (start.bat and the desktop shortcut do this for you).
 
-Starts the local server and opens the browser. If the app is already running, it just opens
-the browser on the running copy.
+Opens the digitizer as a desktop program (its own window). Options:
+  --browser      open it in the web browser instead
+  --no-browser   only run the local server (for testing)
 """
 
 from __future__ import annotations
@@ -26,11 +27,18 @@ def _already_running(port: int) -> bool:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=PORT)
-    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--no-browser", action="store_true", help="only run the local server")
+    ap.add_argument("--browser", action="store_true", help="use the web browser, not a window")
     args = ap.parse_args()
     url = f"http://{HOST}:{args.port}/"
+    running = _already_running(args.port)
 
-    if _already_running(args.port):
+    if not args.no_browser and not args.browser:
+        from . import desktop
+        desktop.run(args.port, running)
+        return
+
+    if running:
         if not args.no_browser:
             webbrowser.open(url)
         print(f"The digitizer is already running at {url}")

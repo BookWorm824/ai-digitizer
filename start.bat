@@ -37,5 +37,19 @@ pause
 exit /b 1
 
 :run
-".venv\Scripts\python.exe" -m app
-if errorlevel 1 pause
+rem --- 4. First run only: a desktop and Start Menu shortcut with the app's own icon. ---
+rem (made once; if you delete one, it stays deleted)
+if exist ".venv\shortcuts.made" goto :open
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$w = New-Object -ComObject WScript.Shell; $here = (Get-Location).Path;" ^
+  "foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {" ^
+  "  $s = $w.CreateShortcut((Join-Path $dir 'AI Embroidery Digitizer.lnk'));" ^
+  "  $s.TargetPath = (Join-Path $here 'start.bat'); $s.WorkingDirectory = $here;" ^
+  "  $s.IconLocation = (Join-Path $here 'web\digitizer.ico') + ',0'; $s.WindowStyle = 7;" ^
+  "  $s.Description = 'Turn any picture into stitches'; $s.Save() }" >nul 2>nul
+echo made> ".venv\shortcuts.made"
+
+:open
+rem --- 5. Open the program window. This black window closes by itself. ---
+start "" ".venv\Scripts\pythonw.exe" -m app
+exit /b 0

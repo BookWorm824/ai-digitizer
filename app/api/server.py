@@ -289,24 +289,65 @@ async def create_job(cleanup_id: str | None = Form(None), version: str = Form("l
     # ChatGPT helps plan the stitches when it is connected, unless the user turned it off
     assist = ai_assist == "on" or (ai_assist == "auto" and ai.available())
 
+    job["files_ready"] = threading.Event()
+
     def work():
         say = lambda label: job.__setitem__("label", label)  # noqa: E731
         result = run_pipeline(get_data(say), config.data_dir() / "jobs" / job_id, name,
                               fit_w_mm=fit[0], fit_h_mm=fit[1], fabric_id=fabric,
                               max_colors=colors, density=density, hints=hints, inside=inside,
                               edits=edit_list, project=made, progress=say, letters=letters,
-                              ai_assist=assist, garment=garment or None,
+                              ai_assist=assist, garment=garment or None, reuse=True,
+                              files_later=True,
                               overrides={"drop_text_mm": drop_text_mm} if drop_text_mm else None)
-        job["paths"] = {fmt: info.pop("path") for fmt, info in result["files"].items()}
-        job["paths"]["preview"] = result.pop("preview")
-        if result.get("project"):
-            job["dieline"] = {fmt: d.pop("path") for fmt, d in result["project"]["dieline"].items()}
-            job["extras"] = {key: {fmt: d.pop("path") for fmt, d in e["files"].items()}
-                             for key, e in result["project"]["extras"].items()}
+        write = result.pop("_write_files")
+        job["paths"] = {"preview": result.pop("preview")}
         job["result"] = result
+        job["status"] = "done"          # the preview shows now; the machine files follow
+        _finish_files(job, write)
 
     _background(job, work)
     return {"id": job_id}
+
+
+def _finish_files(job: dict, write) -> None:
+    """Write a design's machine files after its preview is on screen, and fill them in.
+    The summary is copied, filled in and swapped in whole, so a status check reading it at
+    the same moment never sees half of it."""
+    result = dict(job["result"], check=dict(job["result"]["check"],
+                                            messages=list(job["result"]["check"]["messages"])))
+    if result.get("project"):
+        result["project"] = dict(result["project"])
+    try:
+        w = write()
+    except Exception:  # noqa: BLE001 - the preview stays; the files are reported as failed
+        _log_error(traceback.format_exc())
+        w = {"files": {}, "dieline": {}, "extras": {},
+             "messages": [{"level": "red", "fixes": [],
+                           "text": "The machine files couldn't be saved. Please try again."}]}
+    job["paths"].update({fmt: info.pop("path") for fmt, info in w["files"].items()})
+    if result.get("project"):
+        job["dieline"] = {fmt: d.pop("path") for fmt, d in w["dieline"].items()}
+        job["extras"] = {key: {fmt: d.pop("path") for fmt, d in e["files"].items()}
+                         for key, e in w["extras"].items()}
+        result["project"]["dieline"] = w["dieline"]
+        result["project"]["extras"] = w["extras"]
+    if w["messages"]:
+        result["check"]["messages"].extend(w["messages"])
+        result["check"]["status"] = "red"
+    result["files"] = w["files"]
+    result["files_pending"] = False
+    job["result"] = result
+    job["files_ready"].set()
+
+
+def _files_job(job_id: str) -> dict:
+    """A finished design whose machine files are written (waits for them if needed)."""
+    job = _done_job(job_id)
+    ready = job.get("files_ready")
+    if ready is not None and not ready.wait(timeout=180):
+        raise HTTPException(409, "The files are still being saved. Please try again in a moment.")
+    return job
 
 
 @app.get("/api/jobs/{job_id}")
@@ -320,7 +361,10 @@ def job_status(job_id: str):
 @app.get("/api/jobs/{job_id}/download/{fmt}")
 def download(job_id: str, fmt: str):
     job = JOBS.get(job_id)
-    if job is None or job.get("status") != "done" or fmt not in job["paths"] or fmt == "preview":
+    if job is None or job.get("status") != "done":
+        raise HTTPException(404, "That file isn't ready. Please make the design again.")
+    job = _files_job(job_id)
+    if fmt not in job["paths"] or fmt == "preview":
         raise HTTPException(404, "That file isn't ready. Please make the design again.")
     if not job["result"]["files"][fmt]["ok"]:
         raise HTTPException(409, "That file didn't pass its safety check. Please try again.")
@@ -333,6 +377,7 @@ def preview(job_id: str):
     job = JOBS.get(job_id)
     if job is None or job.get("status") != "done":
         raise HTTPException(404, "That picture isn't ready.")
+    job = _files_job(job_id)
     return FileResponse(job["paths"]["preview"], media_type="image/png")
 
 
@@ -356,7 +401,7 @@ def _worksheet(job: dict, brand: str, machine: str) -> bytes:
 
 @app.get("/api/jobs/{job_id}/worksheet.pdf")
 def worksheet_pdf(job_id: str, brand: str = threads.DEFAULT_BRAND, machine: str = ""):
-    job = _done_job(job_id)
+    job = _files_job(job_id)
     name = f"{job['result']['name']} worksheet.pdf"
     return Response(_worksheet(job, brand, machine), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -364,7 +409,7 @@ def worksheet_pdf(job_id: str, brand: str = threads.DEFAULT_BRAND, machine: str 
 
 @app.get("/api/jobs/{job_id}/mockup.png")
 def mockup_png(job_id: str, color: str = "eeece6", download: bool = False):
-    job = _done_job(job_id)
+    job = _files_job(job_id)
     data = worksheet.build_mockup(job["result"], color)
     headers = {"Cache-Control": "no-store"}
     if download:
@@ -376,7 +421,7 @@ def mockup_png(job_id: str, color: str = "eeece6", download: bool = False):
 def all_files(job_id: str, brand: str = threads.DEFAULT_BRAND, machine: str = "",
               color: str = "eeece6"):
     """Every machine format that passed its check, plus the worksheet and the pictures."""
-    job = _done_job(job_id)
+    job = _files_job(job_id)
     name = job["result"]["name"]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -425,6 +470,7 @@ def templates(job_id: str):
 
 @app.get("/api/jobs/{job_id}/dieline/{fmt}")
 def dieline_file(job_id: str, fmt: str):
+    _files_job(job_id)
     job = _project_job(job_id)
     path = job.get("dieline", {}).get(fmt)
     if not path or not job["result"]["project"]["dieline"][fmt]["ok"]:
@@ -435,6 +481,7 @@ def dieline_file(job_id: str, fmt: str):
 @app.get("/api/jobs/{job_id}/extra/{key}/{fmt}")
 def extra_file(job_id: str, key: str, fmt: str):
     """A part of a project that is sewn as its own file (a plush toy's ears)."""
+    _files_job(job_id)
     job = _project_job(job_id)
     path = job.get("extras", {}).get(key, {}).get(fmt)
     if not path or not job["result"]["project"]["extras"][key]["files"][fmt]["ok"]:
@@ -454,7 +501,7 @@ def save_project(cleanup_id: str = Form(...), job_id: str = Form(...),
                  settings_json: str = Form("{}")):
     """Save (or update) the project for this design. Called automatically by the screens."""
     src = _cleanup(cleanup_id)
-    job = _done_job(job_id)
+    job = _files_job(job_id)
     try:
         chosen = json.loads(settings_json)
     except ValueError:
@@ -518,4 +565,14 @@ async def any_error(_request, exc: Exception):
 
 
 # The screens. Mounted last so /api/... wins.
-app.mount("/", StaticFiles(directory=str(config.WEB_DIR), html=True), name="web")
+class _FreshFiles(StaticFiles):
+    """The screens' own files: always checked for a newer copy, so an update shows at once
+    (the program window would otherwise keep yesterday's screens from its cache)."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/", _FreshFiles(directory=str(config.WEB_DIR), html=True), name="web")

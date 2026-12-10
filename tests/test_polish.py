@@ -196,7 +196,7 @@ def test_things_that_are_not_shirts_get_a_fabric_swatch(tmp_path):
 def _wait(client, url):
     for _ in range(600):
         job = client.get(url).json()
-        if job["status"] != "working":
+        if job["status"] != "working" and not (job.get("result") or {}).get("files_pending"):
             return job
         time.sleep(0.05)
     raise AssertionError("job did not finish")

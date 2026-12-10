@@ -133,12 +133,18 @@ def render_preview(plan: dict, px_per_mm: float = 10.0, fabric_rgb=(238, 236, 23
     return cv2.resize(img, (w // k, h // k), interpolation=cv2.INTER_AREA)
 
 
-def run(plan: dict, out_dir: Path, name: str, debug_dir: Path | None = None) -> dict:
-    files = write_files(plan, out_dir, name)
-    preview = render_preview(plan)
-    ok, buf = cv2.imencode(".png", preview)
+def preview(plan: dict, out_dir: Path, name: str, debug_dir: Path | None = None) -> str:
+    """Save the thread preview picture; returns its path."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    img = render_preview(plan)
+    ok, buf = cv2.imencode(".png", img)
     preview_path = out_dir / f"{name}_preview.png"
     if ok:
         preview_path.write_bytes(buf.tobytes())
-    save_debug(debug_dir, "10_preview.png", preview)
-    return {"files": files, "preview": str(preview_path)}
+    save_debug(debug_dir, "10_preview.png", img)
+    return str(preview_path)
+
+
+def run(plan: dict, out_dir: Path, name: str, debug_dir: Path | None = None) -> dict:
+    files = write_files(plan, out_dir, name)
+    return {"files": files, "preview": preview(plan, out_dir, name, debug_dir)}

@@ -8,6 +8,7 @@
   <link rel="icon" href="digitizer.png">
 </head>
 <body>
+  <nav id="menubar" class="menubar" aria-label="Menu"></nav>
   <header>
     <div class="brand">
       <svg class="logo" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"
@@ -138,9 +139,20 @@
       </div>
 
       <div id="ready" class="ready" hidden>
+        <nav id="orderPanel" class="orderPanel" aria-label="Sewing order">
+          <h3>Sewing order</h3>
+          <p class="hint">Click a color to see where it sews.</p>
+          <ol id="orderList" class="orderList"></ol>
+        </nav>
         <div class="previewBox">
           <div id="stage" class="stage">
             <canvas id="preview"></canvas>
+            <div class="zoomBox" aria-label="Zoom">
+              <button id="zoomOutBtn" type="button" title="Zoom out (Shift+Z)" aria-label="Zoom out">−</button>
+              <output id="zoomPct">100%</output>
+              <button id="zoomInBtn" type="button" title="Zoom in (Z)" aria-label="Zoom in">+</button>
+              <button id="zoomFitBtn" type="button" title="Fit the design (0)">Fit</button>
+            </div>
             <div id="areaMenu" class="areaMenu" hidden>
               <strong>This part</strong>
               <button id="areaRetype" type="button" hidden>Retype the words</button>
@@ -163,7 +175,7 @@
               <canvas id="simStrip" width="1000" height="10" aria-hidden="true"></canvas>
             </div>
           </div>
-          <p class="hint" id="clickHint">Click any part of the design to change its color, make it outline-only, or delete it.</p>
+          <p class="hint" id="clickHint">Click any part of the design to change its color, make it outline-only, or delete it. Scroll to zoom, drag to move around.</p>
           <div class="toolRow">
             <div class="swatches" id="garmentColors" aria-label="Garment color"></div>
             <button id="addWordsBtn" type="button" class="quiet">Add words</button>
@@ -288,6 +300,14 @@
       </div>
     </section>
   </main>
+  <footer id="statusBar" class="statusBar" hidden>
+    <span id="statusHint">Click a part of the design to change it.</span>
+    <span id="statusSize"></span>
+    <span id="statusStitches"></span>
+    <span id="statusColors"></span>
+    <span id="statusZoom"></span>
+  </footer>
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <!-- ───────────── Settings ───────────── -->
   <dialog id="settings">

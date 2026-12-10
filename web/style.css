@@ -47,7 +47,7 @@ header {
   background: rgba(255, 253, 249, .92);
   border-bottom: 1px solid var(--line);
   backdrop-filter: blur(6px);
-  position: sticky; top: 0; z-index: 20;
+  position: sticky; top: 32px; z-index: 20;
 }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand .logo { width: 44px; height: 44px; flex: none; color: var(--accent); }
@@ -197,8 +197,7 @@ dialog .actions { border-top: 0; padding-top: 0; margin-top: 22px; }
 .tweakRow input { flex: 1 1 280px; font: inherit; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; min-height: 48px; background: #fff; }
 
 /* ───────────── screen 3: stitches ───────────── */
-.ready { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
-@media (max-width: 860px) { .ready { grid-template-columns: 1fr; } }
+.ready { display: grid; align-items: start; }
 .previewBox { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 14px; box-shadow: var(--shadow); }
 .stage { position: relative; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); }
 .stage.actual { overflow: auto; max-height: 75vh; }
@@ -313,3 +312,88 @@ dialog::backdrop { background: rgba(43, 36, 51, .45); backdrop-filter: blur(2px)
 
 #machines { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 640px) { #machines { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ───────────── the program: menu bar, workspace, status bar ───────────── */
+.menubar {
+  position: sticky; top: 0; z-index: 40; display: flex; align-items: stretch; height: 32px;
+  padding: 0 10px; background: var(--card); border-bottom: 1px solid var(--line); font-size: 14px;
+  user-select: none;
+}
+.menubar .menu { position: relative; }
+.menubar .top {
+  height: 100%; min-height: 0; padding: 0 12px; border: 0; border-radius: 0; background: none;
+  box-shadow: none; font: inherit; color: var(--ink); cursor: default;
+}
+.menubar .top:hover, .menubar .menu.open .top { background: var(--accent-soft); color: var(--accent-dark); }
+.menubar .drop {
+  display: none; position: absolute; top: 100%; left: 0; min-width: 270px; padding: 6px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 0 0 10px 10px;
+  box-shadow: var(--shadow-lift);
+}
+.menubar .menu.open .drop { display: block; }
+.menubar .item {
+  display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; width: 100%;
+  min-height: 0; padding: 7px 10px; border: 0; border-radius: 7px; background: none; box-shadow: none;
+  font: inherit; color: var(--ink); text-align: left; cursor: default;
+}
+.menubar .item:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.menubar .item:disabled { color: #b5adbd; }
+.menubar .item .key { color: var(--muted); font-size: 12.5px; }
+.menubar .item:hover:not(:disabled) .key { color: #f3dbe8; }
+.menubar .item .tick { color: var(--accent); }
+.menubar hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+
+/* the stitches screen fills the window like a program: sewing order | design | settings */
+body.workspace main { max-width: none; padding: 16px 16px 52px; }
+body.workspace header { padding: 8px 20px; }
+body.workspace .brand .logo { width: 34px; height: 34px; }
+body.workspace .brand p { display: none; }
+body.workspace #screen3 .actions { margin-top: 14px; padding-top: 12px; }
+.ready { grid-template-columns: 240px minmax(0, 1fr) 330px; gap: 16px; }
+body.noOrder .ready { grid-template-columns: minmax(0, 1fr) 330px; }
+body.noOrder .orderPanel { display: none; }
+@media (max-width: 1180px) { .ready { grid-template-columns: minmax(0, 1fr) 320px; } .orderPanel { display: none; } }
+@media (max-width: 860px) { .ready { grid-template-columns: 1fr; } }
+.orderPanel {
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 14px 10px;
+  box-shadow: var(--shadow); position: sticky; top: 110px; max-height: calc(100vh - 170px); overflow: auto;
+}
+.orderPanel h3 { margin: 0 6px 2px; font: 600 18px var(--serif); }
+.orderPanel .hint { margin: 0 6px 8px; font-size: 13.5px; }
+.orderList { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.orderList button {
+  display: grid; grid-template-columns: 22px 20px 1fr; grid-template-rows: auto auto; column-gap: 8px;
+  align-items: center; width: 100%; min-height: 0; padding: 7px 8px; border: 1px solid transparent;
+  border-radius: 10px; background: none; box-shadow: none; text-align: left; font-size: 14px; color: var(--ink);
+}
+.orderList button:hover { background: var(--paper); }
+.orderList button.on { background: var(--accent-soft); border-color: #dbb9cc; }
+.orderList .step { grid-row: 1 / 3; color: var(--muted); font-size: 12.5px; text-align: right; }
+.orderList .chip { grid-row: 1 / 3; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 -2px 4px rgba(0, 0, 0, .2); }
+.orderList .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orderList small { grid-column: 3; color: var(--muted); font-size: 12.5px; }
+
+.zoomBox {
+  position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 2px;
+  padding: 3px; border-radius: 999px; background: rgba(255, 253, 249, .92); border: 1px solid var(--line);
+  box-shadow: var(--shadow); font-size: 13.5px;
+}
+.zoomBox button { min-height: 0; height: 30px; min-width: 30px; padding: 0 10px; border: 0; border-radius: 999px; background: none; box-shadow: none; font-size: 15px; }
+.zoomBox button:hover { background: var(--accent-soft); }
+.zoomBox output { min-width: 46px; text-align: center; color: var(--muted); }
+.stage.actual .zoomBox { display: none; }
+#preview.panning { cursor: grabbing; }
+
+.statusBar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; gap: 0; align-items: center;
+  height: 30px; padding: 0 8px; background: var(--ink); color: #eee6f2; font-size: 13.5px;
+}
+.statusBar span { padding: 0 14px; white-space: nowrap; border-left: 1px solid rgba(255, 255, 255, .15); }
+.statusBar span:first-child { flex: 1; border-left: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 50; display: flex;
+  gap: 14px; align-items: center; padding: 10px 18px; border-radius: 12px; background: var(--ink);
+  color: #fff; box-shadow: var(--shadow-lift); font-size: 15px; max-width: 90vw;
+}
+.toast .link { color: #f3c9de; min-height: 0; padding: 0; }
