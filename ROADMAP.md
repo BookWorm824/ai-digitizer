@@ -133,7 +133,7 @@ were almost all ads with no real user comments. The notes are in
 
 ## Step 1: a real program, and fast changes
 
-**Done 12-10 (not pushed yet):**
+**Done 12-10 (pushed as 652d034):**
 - The program window: its own window, title bar and taskbar icon, opened by `start.bat`
   and a desktop / Start Menu shortcut. Windows' own Save box is used for files.
 - Menus with shortcuts: File, Edit, View, Design and Help.
@@ -143,9 +143,37 @@ were almost all ads with no real user comments. The notes are in
 - Fast changes: a change on a 10-inch design now takes 5.5 s instead of 18–22 s, and
   under a second on a small one. The machine files are saved just after the preview.
 
-**Still to do in Step 1:** redo; autosave and crash recovery; trims and sewing time in the
-status bar; drag and drop from File Explorer into the window; a one-time "hold a ruler to
-the screen" step so Actual size is exact.
+**Done 12-10 evening (the rest of Step 1, not pushed yet):**
+- Undo and redo for every change on the Stitches screen, 50 steps:
+  - Ctrl+Z to undo; Ctrl+Y or Ctrl+Shift+Z to redo, as in Hatch, Wilcom and Inkscape.
+  - The Edit menu names the step, e.g. "Undo: Bigger".
+  - The steps are kept with the saved project, so they still work after reopening it.
+  - When a change fails to stitch, an Undo button sits next to Go back.
+- Autosave and crash recovery:
+  - Every change is saved to My projects as soon as it is stitched. That is better than the
+    pro programs' every-few-minutes autosave.
+  - The status bar says "Saved".
+  - At start-up the first screen offers "Pick up where you left off".
+  - If the program didn't close properly last time, the first screen says so and that the
+    design was saved.
+- Status bar: trims and sewing time. The sewing time now counts about 4 s a trim and 30 s
+  a colour change, from Wilcom's run-time figures.
+- Drag and drop from File Explorer anywhere on the window:
+  - On the first screen, the file becomes the picture. On any other screen it starts a new
+    design, and the old one stays in My projects.
+  - BMP, GIF and SVG pictures are turned into PNG for you.
+  - A machine file (PES, DST…) gets a plain "not ready yet" message.
+- Making Actual size exact (View > Make Actual size exact…):
+  - Hold a bank card against the screen and slide until the box matches, or measure the box
+    with a ruler.
+  - Kept separately for each screen. Inch rulers show along the design at Actual size.
+  - Hatch and Embrilliance use a ruler for this; the bank card is our own idea.
+
+**Later, from this training:**
+- A clickable undo history list (Inkscape has one).
+- Sewing time per machine: speed, trim and colour-change times set for the machine
+  chosen on the Download screen, as Wilcom does.
+- Drop a picture onto an open design as a backdrop to trace over (the pro programs' way).
 
 - **Its own program window** with a desktop and Start Menu icon. It opens by itself and
   works offline; no browser tab.

@@ -94,6 +94,26 @@ def _window_place() -> dict:
     return p
 
 
+def _mark_open() -> bool:
+    """Note that the program is open. True if the last run never closed properly (a crash,
+    a power cut, or the program being ended from Task Manager), so the screens can say the
+    design was saved."""
+    marker = config.data_dir() / "open.flag"
+    crashed = marker.exists()
+    try:
+        marker.write_text(str(os.getpid()), encoding="utf-8")
+    except OSError:
+        pass
+    return crashed
+
+
+def _mark_closed() -> None:
+    try:
+        (config.data_dir() / "open.flag").unlink()
+    except OSError:
+        pass
+
+
 def _filename(disposition: str) -> str:
     """The file name from a Content-Disposition header (either spelling)."""
     for part in disposition.split(";"):
@@ -114,12 +134,16 @@ class Bridge:
         self._base = base_url
         self._window = None
         self._folder = ""                     # the last folder a file was saved to
+        self._crashed = False                 # the last run didn't close properly
 
     def is_desktop(self) -> bool:
         return True
 
     def version(self) -> str:
         return __version__
+
+    def closed_badly(self) -> bool:
+        return self._crashed
 
     def save_as(self, url: str) -> dict:
         """Get a file from the app, then ask where to save it (the Windows Save box)."""
@@ -224,6 +248,7 @@ def run(port: int, in_use: bool) -> None:
         maximized=bool(place.get("maximized", False)), min_size=(1000, 680),
         background_color="#f5efe4", text_select=True)
     bridge._window = window
+    bridge._crashed = _mark_open()
 
     def remember_place():
         try:
@@ -236,5 +261,8 @@ def run(port: int, in_use: bool) -> None:
     window.events.closing += remember_place
     if server is not None:
         window.events.closed += lambda: setattr(server, "should_exit", True)
-    webview.start(icon=str(ICON), private_mode=False,
-                  storage_path=str(config.data_dir() / "window"))
+    try:
+        webview.start(icon=str(ICON), private_mode=False,
+                      storage_path=str(config.data_dir() / "window"))
+    finally:
+        _mark_closed()

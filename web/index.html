@@ -38,6 +38,12 @@
   <main>
     <!-- ───────────── Screen 1: picture, size, garment ───────────── -->
     <section id="screen1">
+      <div id="resume" class="resume" hidden>
+        <img id="resumeImg" alt="">
+        <p id="resumeText"></p>
+        <button id="resumeOpen" class="primary" type="button">Open it</button>
+        <button id="resumeNo" class="link" type="button">No thanks</button>
+      </div>
       <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose a picture">
         <img id="thumb" alt="" hidden>
         <div id="dropText">
@@ -48,10 +54,10 @@
           </svg>
           <strong>Drop a picture here</strong>
           <span>or click to choose one · or paste with Ctrl+V</span>
-          <span class="hint">PNG, JPG or WEBP</span>
+          <span class="hint">PNG, JPG, WEBP, BMP, GIF or SVG</span>
         </div>
       </div>
-      <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+      <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif,image/svg+xml,.svg,.bmp,.gif" hidden>
       <p class="center"><button id="sampleBtn" class="link" type="button">No picture handy? Try our sample</button></p>
       <p id="uploadError" class="notice red" hidden></p>
 
@@ -135,6 +141,7 @@
 
       <div id="failed" class="failed" hidden>
         <p id="failText" class="notice red"></p>
+        <button id="failUndo" type="button" hidden>Undo the last change</button>
         <button id="failBack" class="primary" type="button">Go back</button>
       </div>
 
@@ -180,7 +187,8 @@
             <div class="swatches" id="garmentColors" aria-label="Garment color"></div>
             <button id="addWordsBtn" type="button" class="quiet">Add words</button>
             <button id="actualBtn" type="button" class="quiet">Actual size</button>
-            <button id="undoBtn" type="button" class="quiet" hidden>Undo last change</button>
+            <button id="undoBtn" type="button" class="quiet" hidden>↶ Undo</button>
+            <button id="redoBtn" type="button" class="quiet" hidden>↷ Redo</button>
           </div>
           <div id="wordsPanel" class="wordsPanel" hidden>
             <label class="wide">Words<input id="wordsText" type="text" maxlength="80" autocomplete="off"
@@ -305,9 +313,40 @@
     <span id="statusSize"></span>
     <span id="statusStitches"></span>
     <span id="statusColors"></span>
+    <span id="statusTrims" title="Places where the machine cuts the thread and moves on"></span>
+    <span id="statusTime" title="About how long it takes to sew"></span>
     <span id="statusZoom"></span>
+    <span id="statusSaved" class="saved" hidden></span>
   </footer>
   <div id="toast" class="toast" role="status" hidden></div>
+  <div id="dropCover" class="dropCover" hidden><strong id="dropCoverText">Drop your picture</strong></div>
+
+  <!-- ───────────── Making Actual size exact (once per screen) ───────────── -->
+  <dialog id="rulerDlg">
+    <form method="dialog" class="settingsForm rulerForm">
+      <h2 class="top">Make Actual size exact</h2>
+      <p class="hint">Every screen is a little different, so do this once. Hold a bank card flat
+        against the screen over the box below (a driver's license or library card works too:
+        they are all the same size). Then move the slider until the box matches the card.</p>
+      <div class="rulerStage"><div id="rulerCard" class="rulerCard"><span>Bank card size</span></div></div>
+      <div class="control slider">
+        <span>Smaller</span>
+        <input id="rulerSlider" type="range" min="50" max="200" step="0.1" value="100"
+               aria-label="Make the box smaller or bigger">
+        <span>Bigger</span>
+      </div>
+      <details class="rulerAlt">
+        <summary>No card? Use a ruler instead</summary>
+        <label>Measure how wide the box is:
+          <input id="rulerInches" type="number" min="1" max="8" step="0.01"> inches</label>
+      </details>
+      <div class="row">
+        <button id="rulerSave" class="primary" type="button">Done</button>
+        <button id="rulerReset" type="button">Start again</button>
+        <button id="rulerCancel" class="link" type="button">Cancel</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- ───────────── Settings ───────────── -->
   <dialog id="settings">

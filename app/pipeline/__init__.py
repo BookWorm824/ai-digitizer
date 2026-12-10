@@ -64,6 +64,16 @@ LABELS = {
 }
 
 
+def sew_minutes(plan: dict, rules: dict) -> int:
+    """About how long the design takes to sew. Training 12-10 (Wilcom's run-time figures):
+    stitches at the machine's speed, about 4 s for each trim, and a colour change at 30 s, a
+    middle figure between a multi-needle machine (6-9 s) and rethreading a one-needle home
+    machine by hand (1-2 min)."""
+    m = (plan["stitch_count"] / rules["machine_spm"] + plan.get("trims", 0) * 4 / 60
+         + plan["color_changes"] * 0.5)
+    return max(1, round(m))
+
+
 def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                  fit_w_mm: float = 88.9, fit_h_mm: float = 88.9, fabric_id: str = "tshirt",
                  max_colors: int | None = None, overrides: dict | None = None,
@@ -284,8 +294,7 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
             "size_in": round(max(w, h) / config.MM_PER_INCH, 2),
             "satin_columns": sum(1 for o in stitched["objects"] if o["kind"] == "satin"),
             "trims": plan["trims"],
-            "sew_minutes": max(1, round(plan["stitch_count"] / rules["machine_spm"]
-                                        + 0.5 * plan["color_changes"])),
+            "sew_minutes": sew_minutes(plan, rules),
         },
         "check": {"status": check["status"], "messages": check["messages"],
                   "hoop": check["hoop"]["name"] if check["hoop"] else None},

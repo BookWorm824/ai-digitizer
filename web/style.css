@@ -397,3 +397,38 @@ body.noOrder .orderPanel { display: none; }
   color: #fff; box-shadow: var(--shadow-lift); font-size: 15px; max-width: 90vw;
 }
 .toast .link { color: #f3c9de; min-height: 0; padding: 0; }
+
+/* ── "Pick up where you left off" on the first screen ── */
+.resume {
+  display: flex; align-items: center; gap: 16px; margin: 0 0 18px; padding: 12px 16px;
+  background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  border-radius: 12px; box-shadow: var(--shadow);
+}
+.resume[hidden] { display: none; }
+.resume img { width: 64px; height: 64px; object-fit: contain; border-radius: 8px; background: var(--paper-2); flex: none; }
+.resume p { flex: 1; margin: 0; font-weight: 600; }
+
+/* ── a file dragged over the window ── */
+.dropCover {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none;
+  background: rgba(122, 46, 90, .14); border: 4px dashed var(--accent); border-radius: 18px; margin: 6px;
+}
+.dropCover[hidden] { display: none; }
+.dropCover strong {
+  padding: 16px 28px; border-radius: 14px; background: var(--card); color: var(--accent);
+  font: 600 22px var(--serif); box-shadow: var(--shadow-lift);
+}
+
+/* ── the status bar's quieter parts ── */
+.statusBar .saved { color: #b9e4c9; }
+
+/* ── making Actual size exact ── */
+.rulerStage { display: grid; place-items: center; min-height: 260px; margin: 14px 0; overflow: auto; }
+.rulerCard {
+  display: grid; place-items: center; border: 2px solid var(--accent); border-radius: 3.2mm;
+  background: repeating-linear-gradient(135deg, var(--accent-soft) 0 10px, #fff 10px 20px);
+  color: var(--accent); font-weight: 600; font-size: 14px;
+}
+.rulerAlt { margin: 6px 0 14px; color: var(--muted); }
+.rulerAlt summary { cursor: pointer; }
+.rulerAlt input { width: 90px; margin: 0 6px; }

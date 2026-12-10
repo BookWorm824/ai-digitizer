@@ -105,7 +105,9 @@ const state = {
   machine: remembered('machine', 'brother'),
   brand: remembered('brand', ''),   // thread brand shown on the Download screen
   edits: [],                // the user's own changes, made by clicking the preview
-  actual: false,            // preview at real size instead of fitted
+  past: [],                 // undo: the settings before each change on the Stitches screen
+  future: [],               // redo: changes that were undone
+  actual: false,           // preview at real size instead of fitted
   garment: GARMENT_COLORS[0],
   runToken: 0,
 };
@@ -235,13 +237,54 @@ function showUploadError(text) {
   p.hidden = !text;
 }
 
-function setFile(file) {
-  if (!file) return;
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
-    showUploadError("That file isn't a picture we can use. Please choose a PNG, JPG or WEBP.");
-    return;
+// Machine files can't be opened yet (Step 5 of the plan); say so plainly instead of failing.
+const MACHINE_FILE = /\.(pes|pec|dst|dsb|dsz|exp|jef|sew|vp3|vip|hus|xxx|emb|art|pcs|csd|10o|u01|tbf|shv|phc|phb|ksm|tap|stx|zsk|t01|edr|inf)$/i;
+
+// Any picture the window can show (BMP, GIF, SVG, AVIF…) is turned into a PNG first, so the
+// user never has to convert a file. Returns null if it isn't a picture we can read.
+async function asPicture(file) {
+  if (/^image\/(png|jpeg|webp)$/.test(file.type)) return file;
+  const svg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+  if (!/^image\//.test(file.type) && !svg && !/\.(bmp|gif|avif|ico)$/i.test(file.name || '')) return null;
+  const url = URL.createObjectURL(svg ? new Blob([await file.text()], { type: 'image/svg+xml' }) : file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    let w = img.naturalWidth || 1000;
+    let h = img.naturalHeight || 1000;
+    const k = svg ? 2000 / Math.max(w, h) : Math.min(1, 6000 / Math.max(w, h));  // drawings: sharp
+    w = Math.max(1, Math.round(w * k));
+    h = Math.max(1, Math.round(h * k));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+    if (!blob) return null;
+    return new File([blob], (file.name || 'picture').replace(/\.[^.]+$/, '') + '.png', { type: 'image/png' });
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
   }
+}
+
+async function setFile(file) {
+  if (!file) return false;
+  if (MACHINE_FILE.test(file.name || '')) {
+    showUploadError("Opening machine files (PES, DST and others) isn't ready yet. " +
+      'For now, use a picture of the design.');
+    return false;
+  }
+  const picture = await asPicture(file);
+  if (!picture) {
+    showUploadError("That file isn't a picture we can use. Please choose a PNG, JPG, WEBP, BMP, GIF or SVG.");
+    return false;
+  }
+  file = picture;
   showUploadError('');
+  hideResume();
   state.file = file;
   state.fileStamp = Date.now();
   state.colors = state.maxColors;      // a new picture starts from the default again
@@ -253,6 +296,44 @@ function setFile(file) {
   $('#drop').classList.add('has');
   $('#dropText').querySelector('strong').textContent = 'Click or drop to use a different picture';
   $('#next1').disabled = false;
+  return true;
+}
+
+// A file dragged from File Explorer can be dropped anywhere in the window. On the first
+// screen it becomes the picture; on any other screen it starts a new design with it (the
+// design that was open is already saved in My projects).
+function setupDropAnywhere() {
+  const cover = $('#dropCover');
+  let depth = 0;
+  const hasFiles = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+  window.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    depth += 1;
+    $('#dropCoverText').textContent = $('#screen1').hidden
+      ? 'Drop your picture to start a new design' : 'Drop your picture';
+    cover.hidden = false;
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!hasFiles(e)) return;
+    depth = Math.max(0, depth - 1);
+    if (!depth) cover.hidden = true;
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    depth = 0;
+    cover.hidden = true;
+    $('#drop').classList.remove('over');
+    const file = e.dataTransfer && e.dataTransfer.files[0];
+    if (!file) return;
+    if ($('#screen1').hidden) {
+      const hadDesign = !!state.jobId;
+      startOver(false);
+      if (await setFile(file) && hadDesign) toast('Your last design is saved in My projects.');
+    } else {
+      setFile(file);
+    }
+  });
 }
 
 function setupScreen1() {
@@ -266,13 +347,8 @@ function setupScreen1() {
   for (const ev of ['dragenter', 'dragover']) {
     drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
   }
-  for (const ev of ['dragleave', 'drop']) {
-    drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); });
-  }
-  drop.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
-  // dropping a file anywhere else on the page should not navigate away
-  window.addEventListener('dragover', (e) => e.preventDefault());
-  window.addEventListener('drop', (e) => e.preventDefault());
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  setupDropAnywhere();         // (the drop itself is handled for the whole window)
   window.addEventListener('paste', (e) => {
     if ($('#screen1').hidden) return;
     const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
@@ -319,6 +395,8 @@ async function startCleanup() {
   state.dropTextMm = 0;
   state.letters = 'auto';
   state.edits = [];
+  state.savedAt = null;
+  clearHistory();
   showCleanupStage('working');
   $('#cLabel').textContent = 'Getting started…';
   $('#skipAi').hidden = state.skipAi || !(state.ai && state.ai.provider);
@@ -390,7 +468,7 @@ function showCleanup() {
     card.setAttribute('role', 'radio');
     card.setAttribute('aria-checked', String(v.id === state.version));
     const pick = () => {
-      if (state.version !== v.id) state.edits = [];
+      if (state.version !== v.id) { state.edits = []; clearHistory(); }
       state.version = v.id;
       showCleanup();
     };
@@ -558,7 +636,7 @@ function showResult() {
       for (const fix of m.fixes) {
         const b = el('button', '', fix.label);
         b.type = 'button';
-        b.addEventListener('click', () => applyFix(fix.set));
+        b.addEventListener('click', () => applyFix(fix.set, fix.label));
         row.append(b);
       }
       li.append(row);
@@ -571,6 +649,7 @@ function showResult() {
     ['Size', `${s.width_in} × ${s.height_in} in  (${s.width_mm} × ${s.height_mm} mm)`],
     ['Stitches', s.stitches.toLocaleString()],
     ['Thread colors', String(s.colors)],
+    ['Trims', String(s.trims || 0)],
     ['Sewing time', `about ${s.sew_minutes} min`],
     ['Smallest hoop', r.check.hoop || 'none fits'],
   ];
@@ -593,7 +672,7 @@ function showResult() {
   $('#density').value = String(r.density);
   $('#insideRow').hidden = !r.inside.present;
   $('#insideBox').checked = r.inside.sewn;
-  $('#undoBtn').hidden = state.edits.length === 0;
+  renderUndo();
   renderLettering(r);
   renderAiHelp(r);
   renderThreadChips();
@@ -605,12 +684,80 @@ function showResult() {
 
 // A one-click fix from the checks, or the size / softer-denser controls: change the setting
 // and stitch again.
-function applyFix(set) {
-  if (set.size_in !== undefined) state.sizeIn = Math.min(12, Math.max(0.5, Number(set.size_in)));
-  if (set.density !== undefined) state.density = Math.min(2, Math.max(-2, Number(set.density)));
-  if (set.drop_text_mm !== undefined) state.dropTextMm = Number(set.drop_text_mm) || 0;
+function applyFix(set, label = 'The fix') {
+  change(label, () => {
+    if (set.size_in !== undefined) state.sizeIn = Math.min(12, Math.max(0.5, Number(set.size_in)));
+    if (set.density !== undefined) state.density = Math.min(2, Math.max(-2, Number(set.density)));
+    if (set.drop_text_mm !== undefined) state.dropTextMm = Number(set.drop_text_mm) || 0;
+  });
+}
+
+// ───────────────────────── undo and redo ─────────────────────────
+// Every change on the Stitches screen can be taken back and done again, as many steps as
+// you like (the last 50). Each step remembers the choices from before it, and the stitches
+// are made again from those choices (quick, because the prepared design is kept).
+const HISTORY_MAX = 50;
+const HISTORY_KEYS = ['colors', 'sizeIn', 'density', 'inside', 'dropTextMm', 'letters', 'aiAssist', 'edits'];
+const copy = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+
+function snapshot(label) {
+  const s = { label };
+  for (const k of HISTORY_KEYS) s[k] = copy(state[k]);
+  return s;
+}
+
+function restore(s) {
+  for (const k of HISTORY_KEYS) if (k in s) state[k] = copy(s[k]);
+  if (!Array.isArray(state.edits)) state.edits = [];
+}
+
+function clearHistory() {
+  state.past = [];
+  state.future = [];
+}
+
+// Make a change (`fn` sets the new choices) that Undo can take back, then stitch again.
+function change(label, fn) {
+  state.past.push(snapshot(label));
+  if (state.past.length > HISTORY_MAX) state.past.shift();
+  state.future = [];
+  fn();
   startJob(true);
 }
+
+function undo() {
+  const s = state.past.pop();
+  if (!s) return;
+  state.future.push(snapshot(s.label));
+  restore(s);
+  toast(`Undone: ${s.label}`);
+  startJob(true);
+}
+
+function redo() {
+  const s = state.future.pop();
+  if (!s) return;
+  state.past.push(snapshot(s.label));
+  restore(s);
+  toast(`Done again: ${s.label}`);
+  startJob(true);
+}
+
+function renderUndo() {
+  const last = state.past[state.past.length - 1];
+  const next = state.future[state.future.length - 1];
+  for (const id of ['#undoBtn', '#failUndo']) {
+    $(id).hidden = !last;
+    $(id).title = last ? `Undo: ${last.label} (Ctrl+Z)` : '';
+  }
+  $('#redoBtn').hidden = !next;
+  $('#redoBtn').title = next ? `Redo: ${next.label} (Ctrl+Y)` : '';
+}
+
+const EDIT_LABELS = {
+  color: 'Change color', recolor: 'Thread color', outline: 'Outline only', delete: 'Delete',
+  retype: 'Retype the words', text: 'Add words',
+};
 
 function shade(hex, amount) {
   const n = parseInt(hex.slice(1), 16);
@@ -645,8 +792,8 @@ function setupCanvas() {
   const dpr = window.devicePixelRatio || 1;
   let W;
   let H;
-  if (state.actual) {                       // real size: CSS millimetres, plus a margin
-    const pxPerMm = 96 / 25.4;
+  if (state.actual) {                       // real size, by this screen's own measure, plus a margin
+    const pxPerMm = screenPxPerMm();
     W = Math.round((maxx - minx + 12) * pxPerMm);
     H = Math.round((maxy - miny + 12) * pxPerMm);
   } else {
@@ -658,7 +805,7 @@ function setupCanvas() {
   cv.style.width = W + 'px';
   cv.style.height = H + 'px';
 
-  const pad = (state.actual ? 6 * (96 / 25.4) : 18) * dpr;
+  const pad = (state.actual ? 6 * screenPxPerMm() : 18) * dpr;
   const shown = Math.min((cv.width - 2 * pad) / (maxx - minx), (cv.height - 2 * pad) / (maxy - miny));
   const k = Math.max(1, Math.min(12 / shown, 4096 / Math.max(cv.width, cv.height)));
   sim.big = document.createElement('canvas');
@@ -824,6 +971,7 @@ function show(fine, needle) {
     }
     ctx.stroke();
   }
+  if (state.actual) drawRulers(ctx);
   if (needle && sim.last) {                              // where the needle is right now
     const x = (sim.last[0] * sim.s + sim.ox) / sim.k;
     const y = (sim.last[1] * sim.s + sim.oy) / sim.k;
@@ -891,6 +1039,87 @@ function redrawView() {
   renderStatus();
 }
 
+// ───────────────────────── Actual size, made exact for this screen ─────────────────────────
+// A web page thinks every screen has 96 dots an inch, but real screens differ, so Actual
+// size can be off by a third. Holding a bank card (85.6 × 54 mm, the same the world over)
+// against the screen once tells us this screen's real measure. It is kept per screen size and
+// Windows scale, so a second monitor gets its own.
+const CARD_MM = [85.6, 53.98];
+const CSS_PX_PER_MM = 96 / 25.4;
+const screenKey = () => `${screen.width}x${screen.height}@${(window.devicePixelRatio || 1).toFixed(2)}`;
+
+function screenScales() {
+  try { return JSON.parse(remembered('screenScale', '{}')) || {}; } catch { return {}; }
+}
+const screenMeasured = () => screenKey() in screenScales();
+const screenPxPerMm = () => screenScales()[screenKey()] || CSS_PX_PER_MM;
+
+function openRuler() {
+  const dlg = $('#rulerDlg');
+  let pxPerMm = screenPxPerMm();
+  const card = $('#rulerCard');
+  const slider = $('#rulerSlider');
+  const inches = $('#rulerInches');
+  const size = () => {
+    card.style.width = `${CARD_MM[0] * pxPerMm}px`;
+    card.style.height = `${CARD_MM[1] * pxPerMm}px`;
+    slider.value = String((pxPerMm / CSS_PX_PER_MM) * 100);
+  };
+  slider.oninput = () => { pxPerMm = (CSS_PX_PER_MM * Number(slider.value)) / 100; size(); inches.value = ''; };
+  inches.onchange = () => {
+    const w = Number(inches.value);
+    if (w >= 1 && w <= 8) { pxPerMm *= (CARD_MM[0] / 25.4) / w; size(); }
+  };
+  $('#rulerReset').onclick = () => { pxPerMm = CSS_PX_PER_MM; inches.value = ''; size(); };
+  $('#rulerCancel').onclick = () => dlg.close();
+  $('#rulerSave').onclick = () => {
+    const all = screenScales();
+    all[screenKey()] = pxPerMm;
+    remember('screenScale', JSON.stringify(all));
+    dlg.close();
+    toast('Actual size is now exact on this screen.');
+    if (state.actual) draw();
+  };
+  inches.value = '';
+  size();
+  dlg.showModal();
+}
+
+// At Actual size, inch rulers along the top and left of the design, to check with a real ruler.
+function drawRulers(ctx) {
+  const r = state.result;
+  const dpr = window.devicePixelRatio || 1;
+  const [minx, miny] = r.bounds;
+  const toX = (mm) => (mm * sim.s + sim.ox) / sim.k;
+  const toY = (mm) => (mm * sim.s + sim.oy) / sim.k;
+  const band = 16 * dpr;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.fillRect(0, 0, ctx.canvas.width, band);
+  ctx.fillRect(0, 0, band, ctx.canvas.height);
+  ctx.strokeStyle = '#2b2433';
+  ctx.fillStyle = '#2b2433';
+  ctx.lineWidth = Math.max(1, dpr);
+  ctx.font = `${10 * dpr}px Segoe UI, sans-serif`;
+  const q = 25.4 / 4;                                           // a tick every quarter inch
+  ctx.beginPath();
+  for (let i = 0; toX(minx + i * q) < ctx.canvas.width; i += 1) {
+    const x = Math.round(toX(minx + i * q)) + 0.5;
+    const len = i % 4 === 0 ? band : i % 2 === 0 ? band * 0.6 : band * 0.35;
+    ctx.moveTo(x, 0); ctx.lineTo(x, len);
+    if (i % 4 === 0 && i) ctx.fillText(`${i / 4}"`, x + 3 * dpr, band - 4 * dpr);
+  }
+  for (let i = 0; toY(miny + i * q) < ctx.canvas.height; i += 1) {
+    const y = Math.round(toY(miny + i * q)) + 0.5;
+    const len = i % 4 === 0 ? band : i % 2 === 0 ? band * 0.6 : band * 0.35;
+    ctx.moveTo(0, y); ctx.lineTo(len, y);
+    if (i % 4 === 0 && i) ctx.fillText(`${i / 4}"`, 2 * dpr, y - 3 * dpr);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 // ───────────────────────── the sewing order and the status bar ─────────────────────────
 function renderOrder() {
   const r = state.result;
@@ -941,6 +1170,16 @@ function renderStatus() {
   $('#statusStitches').textContent = `${totalStitches(r).toLocaleString()} stitches`;
   const colors = new Set(r.colors.filter((x) => !x.label).map((x) => x.hex)).size;
   $('#statusColors').textContent = `${colors} color${colors === 1 ? '' : 's'}`;
+  const trims = r.stats.trims || 0;
+  $('#statusTrims').textContent = `${trims} trim${trims === 1 ? '' : 's'}`;
+  $('#statusTime').textContent = `about ${r.stats.sew_minutes} min to sew`;
+  const saved = $('#statusSaved');
+  saved.hidden = !state.savedAt;
+  if (state.savedAt) {
+    saved.textContent = 'Saved';
+    saved.title = 'Saved to My projects at ' +
+      new Date(state.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
   const pct = state.actual ? 'Actual size' : `${Math.round(view.z * 100)}%`;
   $('#statusZoom').textContent = pct;
   $('#zoomPct').textContent = state.actual ? '1:1' : `${Math.round(view.z * 100)}%`;
@@ -1032,9 +1271,8 @@ function closeAreaMenu() {
 }
 
 function addEdit(edit) {
-  state.edits.push(edit);
   closeAreaMenu();
-  startJob(true);
+  change(EDIT_LABELS[edit.type] || 'Change', () => { state.edits = [...state.edits, edit]; });
 }
 
 // "Let ChatGPT plan the stitches", and what ChatGPT said about the design.
@@ -1131,17 +1369,16 @@ function setupScreen3() {
   const changeColors = (delta) => {
     const n = Math.min(state.maxColors, Math.max(1, state.colors + delta));
     if (n === state.colors) return;
-    state.colors = n;
-    startJob(true);
+    change(delta < 0 ? 'Fewer thread colors' : 'More thread colors', () => { state.colors = n; });
   };
   const quarter = (v) => Math.round(v * 4) / 4;
   const sizeOf = () => (state.result.project ? state.result.project.size_in : state.result.stats.size_in);
-  $('#smaller').addEventListener('click', () => applyFix({ size_in: quarter(sizeOf() - 0.25) }));
-  $('#bigger').addEventListener('click', () => applyFix({ size_in: quarter(sizeOf() + 0.25) }));
-  $('#density').addEventListener('change', (e) => applyFix({ density: Number(e.target.value) }));
+  $('#smaller').addEventListener('click', () => applyFix({ size_in: quarter(sizeOf() - 0.25) }, 'Smaller'));
+  $('#bigger').addEventListener('click', () => applyFix({ size_in: quarter(sizeOf() + 0.25) }, 'Bigger'));
+  $('#density').addEventListener('change', (e) => applyFix({ density: Number(e.target.value) }, 'Softer or denser'));
   $('#insideBox').addEventListener('change', (e) => {
-    state.inside = e.target.checked ? 'sew' : 'open';
-    startJob(true);
+    const on = e.target.checked;
+    change('Blank areas inside', () => { state.inside = on ? 'sew' : 'open'; });
   });
   $('#fewer').addEventListener('click', () => changeColors(-1));
   $('#more').addEventListener('click', () => changeColors(1));
@@ -1158,11 +1395,17 @@ function setupScreen3() {
   $('#scrub').addEventListener('change', (e) => show(true, Number(e.target.value) < sim.total));
   $('#actualBtn').addEventListener('click', () => {
     state.actual = !state.actual;
+    if (state.actual && !screenMeasured()) {
+      toast('To make Actual size exact on this screen, hold a bank card against it once.',
+        [['Set it up', openRuler]], 9000);
+    }
     $('#actualBtn').textContent = state.actual ? 'Fit to screen' : 'Actual size';
     $('#stage').classList.toggle('actual', state.actual);
     draw();
   });
-  $('#undoBtn').addEventListener('click', () => { state.edits.pop(); startJob(true); });
+  $('#undoBtn').addEventListener('click', undo);
+  $('#redoBtn').addEventListener('click', redo);
+  $('#failUndo').addEventListener('click', undo);
   setupZoom();
   $('#preview').addEventListener('click', (e) => {
     if (view.dragged) { view.dragged = false; return; }
@@ -1198,8 +1441,14 @@ function setupScreen3() {
     text: $('#retypeText').value.trim(), style: $('#retypeStyle').value });
   $('#retypeGo').addEventListener('click', retype);
   $('#retypeText').addEventListener('keydown', (e) => { if (e.key === 'Enter') retype(); });
-  $('#lettersMode').addEventListener('change', (e) => { state.letters = e.target.value; startJob(true); });
-  $('#aiAssistBox').addEventListener('change', (e) => { state.aiAssist = e.target.checked ? 'on' : 'off'; startJob(true); });
+  $('#lettersMode').addEventListener('change', (e) => {
+    const v = e.target.value;
+    change('How the words are sewn', () => { state.letters = v; });
+  });
+  $('#aiAssistBox').addEventListener('change', (e) => {
+    const v = e.target.checked ? 'on' : 'off';
+    change('ChatGPT planning', () => { state.aiAssist = v; });
+  });
   $('#addWordsBtn').addEventListener('click', () => {
     const panel = $('#wordsPanel');
     panel.hidden = !panel.hidden;
@@ -1365,9 +1614,39 @@ async function saveProject() {
   form.append('settings_json', JSON.stringify({
     version: state.version, colors: state.colors, sizeIn: state.sizeIn, density: state.density,
     inside: state.inside, edits: state.edits, garment: state.garment, letters: state.letters,
-    aiAssist: state.aiAssist,
+    aiAssist: state.aiAssist, dropTextMm: state.dropTextMm,
+    past: state.past.slice(-30), future: state.future.slice(-30),     // undo works after reopening
   }));
-  try { await api('api/projects', { method: 'POST', body: form }); } catch { /* saving is a bonus */ }
+  try {
+    const card = await api('api/projects', { method: 'POST', body: form });
+    remember('lastProject', JSON.stringify({ id: card.id }));
+    state.savedAt = Date.now();
+    renderStatus();
+  } catch { /* saving is a bonus */ }
+}
+
+// ───────────────────────── picking up where you left off ─────────────────────────
+// Every stitched design is saved to My projects as you go (with its undo steps). When the
+// program starts it offers the last design back, and after a crash it says so, so nothing
+// feels lost.
+function hideResume() {
+  $('#resume').hidden = true;
+}
+
+async function offerResume() {
+  if (state.file || state.result || $('#screen1').hidden || state.resumeDismissed) return;
+  let last = null;
+  try { last = JSON.parse(remembered('lastProject', 'null')); } catch { last = null; }
+  if (!last || !last.id) return;
+  let pr = null;
+  try { pr = (await api('api/projects')).projects.find((p) => p.id === last.id); } catch { return; }
+  if (!pr || state.file || state.result || $('#screen1').hidden) return;
+  $('#resumeImg').src = `api/projects/${pr.id}/thumb.png?t=${Date.now()}`;
+  $('#resumeText').textContent = state.closedBadly
+    ? `The program closed unexpectedly last time. Your design "${pr.name}" was saved.`
+    : `Pick up where you left off: "${pr.name}"`;
+  $('#resumeOpen').onclick = () => { hideResume(); openProject(pr.id); };
+  $('#resume').hidden = false;
 }
 
 async function showProjects() {
@@ -1424,6 +1703,9 @@ async function openProject(id) {
     state.edits = Array.isArray(st.edits) ? st.edits : [];
     state.letters = st.letters || 'auto';
     state.aiAssist = st.aiAssist || 'auto';
+    state.dropTextMm = st.dropTextMm || 0;
+    state.past = Array.isArray(st.past) ? st.past : [];
+    state.future = Array.isArray(st.future) ? st.future : [];
     state.garment = st.garment || state.garment;
     state.result = null;
     state.stitchedFor = null;
@@ -1543,6 +1825,8 @@ async function init() {
   renderChoices();
   renderAiLine();
   renderMenus();
+  $('#resumeNo').addEventListener('click', () => { state.resumeDismissed = true; hideResume(); });
+  offerResume();
 }
 
 
@@ -1634,14 +1918,18 @@ document.addEventListener('click', (e) => {
   saveWithBox(href);
 }, true);
 
-window.addEventListener('pywebviewready', () => {
+window.addEventListener('pywebviewready', async () => {
   document.body.classList.add('desktop');
   renderMenus();
+  try { state.closedBadly = !!(await desk().closed_badly()); } catch { state.closedBadly = false; }
+  if (state.closedBadly && state.options) offerResume();
 });
 
 // ───────────────────────── the menu bar ─────────────────────────
 const hasDesign = () => !!state.result;
 const onStitches = () => hasDesign() && !$('#screen3').hidden && !$('#ready').hidden;
+const onScreen3 = () => !$('#screen3').hidden && !!state.cleanupId;
+const labelOf = (i) => (typeof i.label === 'function' ? i.label() : i.label);
 function startOver(thenOpen) {
   $('#again').click();
   if (thenOpen) setTimeout(() => $('#fileInput').click(), 50);
@@ -1657,7 +1945,7 @@ function printWorksheet() {
 }
 function showShortcuts() {
   const lines = MENUS.flatMap((m) => m.items.filter((i) => i && i.key && (!i.desktop || desk()))
-    .map((i) => `${i.key}  ${i.label.replace('…', '')}`));
+    .map((i) => `${i.key}${i.alt ? ' or ' + i.alt : ''}  ${labelOf(i).replace('…', '').replace(/:.*/, '')}`));
   alert('Keyboard shortcuts\n\n' + lines.join('\n'));
 }
 
@@ -1675,8 +1963,11 @@ const MENUS = [
     { label: 'Close the program', desktop: true, run: () => desk().quit() },
   ] },
   { label: 'Edit', items: [
-    { label: 'Undo last change', key: 'Ctrl+Z', when: () => onStitches() && state.edits.length > 0,
-      run: () => $('#undoBtn').click() },
+    { label: () => (state.past.length ? `Undo: ${state.past[state.past.length - 1].label}` : 'Undo'),
+      key: 'Ctrl+Z', when: () => onScreen3() && state.past.length > 0, run: undo },
+    { label: () => (state.future.length ? `Redo: ${state.future[state.future.length - 1].label}` : 'Redo'),
+      key: 'Ctrl+Y', alt: 'Ctrl+Shift+Z', when: () => onScreen3() && state.future.length > 0, run: redo },
+    null,
     { label: 'Add words…', when: onStitches, run: () => $('#addWordsBtn').click() },
     null,
     { label: 'Settings…', run: () => openSettings() },
@@ -1686,6 +1977,7 @@ const MENUS = [
     { label: 'Zoom out', key: 'Shift+Z', when: onStitches, run: () => zoomBy(1 / 1.5) },
     { label: 'Fit the design', key: '0', when: onStitches, run: zoomFit },
     { label: 'Actual size', key: '1', when: onStitches, check: () => state.actual, run: () => $('#actualBtn').click() },
+    { label: 'Make Actual size exact…', run: openRuler },
     null,
     { label: 'Watch it sew', key: 'Space', when: onStitches, run: playSim },
     { label: 'Sewing order list', when: onStitches, check: () => !document.body.classList.contains('noOrder'),
@@ -1749,7 +2041,7 @@ function fillMenu(m, list) {
     b.setAttribute('role', 'menuitem');
     const ok = !i.when || i.when();
     b.disabled = !ok;
-    b.append(el('span', 'tick', i.check && i.check() ? '✓' : ''), el('span', 'label', i.label),
+    b.append(el('span', 'tick', i.check && i.check() ? '✓' : ''), el('span', 'label', labelOf(i)),
       el('span', 'key', i.key || ''));
     b.addEventListener('click', () => { closeMenus(); i.run(); });
     list.append(b);
@@ -1771,10 +2063,10 @@ document.addEventListener('keydown', (e) => {
   const combo = (e.ctrlKey || e.metaKey ? 'Ctrl+' : '') + (e.shiftKey && key.length > 1 ? 'Shift+' : '')
     + (e.shiftKey && key === 'Z' ? 'Shift+' : '') + key;
   if (typing && !combo.startsWith('Ctrl+')) return;
-  if (typing && /^Ctrl\+[ZACVX]$/.test(combo)) return;          // let text boxes undo and paste
+  if (typing && /^Ctrl\+(Shift\+)?[ZACVXY]$/.test(combo)) return;   // let text boxes undo and paste
   for (const m of MENUS) {
     for (const i of m.items) {
-      if (!i || i.key !== combo || (i.desktop && !desk())) continue;
+      if (!i || (i.key !== combo && i.alt !== combo) || (i.desktop && !desk())) continue;
       if (i.when && !i.when()) return;
       e.preventDefault();
       i.run();

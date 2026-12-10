@@ -97,3 +97,13 @@ def test_files_later_saves_the_same_files_and_preview_afterwards(badge, tmp_path
         assert info["ok"] and Path(info["path"]).exists()
         assert info["stitches"] == now["files"][fmt]["stitches"]
     assert written["messages"] == []
+
+
+def test_sewing_time_counts_trims_and_colour_changes():
+    from app.pipeline import sew_minutes
+    rules = {"machine_spm": 650}
+    plain = {"stitch_count": 6500, "trims": 0, "color_changes": 0}
+    assert sew_minutes(plain, rules) == 10
+    assert sew_minutes(dict(plain, trims=30), rules) == 12          # 30 trims at 4 s
+    assert sew_minutes(dict(plain, color_changes=4), rules) == 12    # 4 changes at 30 s
+    assert sew_minutes({"stitch_count": 10, "trims": 0, "color_changes": 0}, rules) == 1

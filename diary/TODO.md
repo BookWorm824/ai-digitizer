@@ -4,11 +4,14 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-10 (afternoon, pushed Step 1 part 1)
+Last updated: 2026-12-10 (evening, rest of Step 1 started)
 
 ## Waiting on Lauren
 - Try the new program window: close the app, run `start.bat` once (it makes a desktop and
   Start Menu icon), and say what feels wrong or missing.
+- Say "Push it" for the rest of Step 1. After it is pushed and updated, try dragging a
+  picture in from File Explorer (the program window itself wasn't tested with a real drag),
+  and do View > Make Actual size exact once.
 
 ## To do
 - [ ] **In progress 12-10 - the big goal** (Lauren: "build this out to the ultimate digitizer
@@ -25,6 +28,10 @@ Last updated: 2026-12-10 (afternoon, pushed Step 1 part 1)
       - Fast changes: 5.5 s instead of 18-22 s at 10 in.
       Still to do in Step 1: redo, autosave and crash recovery, trims and sewing time in
       the status bar, drag and drop from Explorer, screen ruler for exact Actual size.
+      Lauren: "Keep going with the rest of Step 1". **Done 12-10 evening, not pushed:** all
+      five (undo/redo, saving and "pick up where you left off" with a crash notice, trims
+      and sewing time, drag and drop, the bank-card size check with inch rulers).
+      Step 1 is finished once pushed. Next is Step 2 in ROADMAP.md, when Lauren says.
 - [ ] **In progress 12-10** (Lauren: "send out agents to reddit, fb, ig etc to see what
       embroidery people and digitizers biggest complaints are that use these programs and
       wish items are"). Three helpers: Reddit; Facebook/Instagram (read only); forums and
