@@ -193,7 +193,7 @@ were almost all ads with no real user comments. The notes are in
 
 ## Step 2: simple adjusting (the click card)
 
-**Done 12-10** (not pushed yet). Built as planned, plus: problems carry "Show me" (zooms to
+**Done 12-10** (pushed as e24aef0). Built as planned, plus: problems carry "Show me" (zooms to
 the spot and rings it), a thread-piling-up check (warning at 7 layers, red at 9, set from
 Lauren's production files, where 2 of 54 reach 7 and none 9), and hand satin capped at
 10 mm (split satin 7-10 mm, fill above). "Tidy sewing order" explains the order and its

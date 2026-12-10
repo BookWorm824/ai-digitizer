@@ -4,10 +4,10 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-10 (late evening, Step 2 done, not pushed)
+Last updated: 2026-12-10 (late evening, Step 2 pushed)
 
 ## Waiting on Lauren
-- Say "Push it" for Step 2 when ready. After the update, try: click a part (card), Turn the
+- Step 2 is pushed: run `start.bat` to update, then try: click a part (card), Turn the
   stitches, Design > Remove tiny pieces, the "Realistic" button, and Settings > Threads I own
   (type the numbers of the threads on your shelf).
 - Try the new program window: close the app, run `start.bat` once (it makes a desktop and
@@ -38,7 +38,7 @@ Last updated: 2026-12-10 (late evening, Step 2 done, not pushed)
       (stitch look, turn the stitches, colour / merge, back to automatic), tidy sewing
       order, remove tiny pieces with a preview, problems list with Fix it, live cost,
       realistic view on/off, first-use tips.
-      **Done 12-10 late evening (committed, NOT pushed; push when Lauren says):** all of
+      **Done and pushed 12-10 late evening (e24aef0, Lauren: "Push it"):** all of
       it, plus "Show me" on problems, a thread-piling-up check measured against her
       production files, the softer/denser warning, and "Threads I own" in Settings.
       Still open in Step 2: a whole-design "use one thread for both" (today it's in the
