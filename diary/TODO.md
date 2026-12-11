@@ -7,6 +7,10 @@ her. Edit items in place (this page is shared, unlike diary entries). Newest Don
 Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the list and adding features - use chrome if you need internet")
 
 ## Waiting on Lauren
+- **Say "push it"** to send the overnight work (12-11) to GitHub. Then run `start.bat` and
+  try, on the Stitches step: Add words > Layout (round a circle, monogram); Draw with a
+  right-click for a curve point; click a part > Show more > Move it / Line up with others;
+  View > Add a guide; Design > Change single stitches.
 - The five rounds are pushed (12-10 late night): run `start.bat` to update, then try, on the
   Stitches step: click a part > Show more (your own numbers, Fill rows, "Use a style…",
   "Stop before it"), "Several directions" on a filled part, Design > Mirror / Repeat the
@@ -21,18 +25,14 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
 
 ## To do
 - [ ] **In progress overnight 12-10 to 12-11** (Lauren: "I'm going to bed for the night - keep
-      going down the list and adding features - use chrome if you need internet"). Order:
-      1. Rest of Step 4 (pen curves, guides, lining up and spacing, single stitches, overlaps
-         under drawn parts).
-      2. Fill reaching under a satin border.
-      3. Step 5.4 lettering power (words on an arc, monogram layouts, smallest size per font).
-      4. Then on down Step 5 as time allows.
-      Each round: training first (Chrome for pages that refuse plain fetching), tests,
-      bench, pictures, diary. Commit locally; do NOT push until Lauren says.
-- [ ] Rest of Step 4: curve drawing with the pen, guides, align and distribute, single-stitch
-      editing, remove overlaps for drawn parts.
-- [ ] Fill reaching under a satin border: about 50% of the border's width (more on stretchy
-      fabric). From the pull-compensation training 12-10; not built yet.
+      going down the list and adding features - use chrome if you need internet").
+      Done so far (see Done): rest of Step 4, fill under satin borders, lettering power.
+      Now: appliqué (Step 5.5), training first. Then on down Step 5 as time allows
+      (splitting big designs, picture clean-up, diagonal return rows).
+      Commit locally; do NOT push until Lauren says.
+- [ ] Left from tonight's rounds: words along any drawn line, monogram frames, several
+      lines of words at once; a guide dragged out of a ruler, box-select of stitches;
+      fill rows that run alongside a border could reach less than rows that end at it.
 - [ ] **In progress 12-10 - the big goal** (Lauren: "build this out to the ultimate digitizer
       program - I still want AI to digitize, but I want the option to adjust manually - but
       we need to make it dummy proof"). AI digitizes first; then easy manual adjusting on the
@@ -99,6 +99,15 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
   - [ ] Frosting concave corners on the bakery design; the bakery 'mi' mark.
 
 ## Done
+- [x] **Overnight 12-11, committed locally, NOT pushed** (waiting for Lauren to say push):
+      - Rest of Step 4 (e561c11): curve points in the pen and "Fix an edge", Move it,
+        Centre, Line up with others / space evenly, guides, fills trimmed under drawn or
+        moved parts, Design > Change single stitches.
+      - Fill reaches under a satin border (9bfdd1f): half the border's width, more on
+        knits, fleece and towels.
+      - Lettering power (9bfdd1f): Add words > Layout: arched over, arched under, round a
+        circle, two monogram layouts; size warnings; a clear gap between letters.
+      499 tests pass; bench unchanged at 8.93. Diary: 12-11 0025 and 12-11 0121.
 - [x] **"Build the next 5 steps"** (12-10 night; pushed 2af26f2 when Lauren said "Push it").
       Step 3 (Show more: own numbers, start/end dots, colour drag, sew first/last, fix an
       edge, knife, pen), flattening layer + basting, less pull on a side over an earlier
