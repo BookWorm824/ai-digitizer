@@ -81,7 +81,7 @@
       <h2>How big will this be sewn?</h2>
       <div id="sizes" class="choices"></div>
       <label id="customRow" class="custom" hidden>
-        Widest side: <input id="customIn" type="number" min="0.5" max="12" step="0.25" value="4"> inches
+        Widest side: <input id="customIn" type="number" min="0.5" max="20" step="0.25" value="4"> inches
       </label>
 
       <h2>What's it going on?</h2>
@@ -489,6 +489,13 @@
       <div class="downloadBox">
         <a id="downloadBtn" class="primary big" href="#" download>Download</a>
         <p id="downloadNote" class="hint"></p>
+        <div id="hoopBox" class="fabricBox" hidden>
+          <b id="hoopTitle">Too big for one hoop: sewn in several hoopings</b>
+          <p id="hoopSize"></p>
+          <div id="hoopLinks" class="hoopLinks"></div>
+          <ol id="hoopSteps"></ol>
+          <a id="hoopSheet" class="btn" href="#" download>How to line them up (PDF to print)</a>
+        </div>
         <div id="fabricBox" class="fabricBox" hidden>
           <b>This design has fabric pieces (appliqué)</b>
           <p id="fabricSize"></p>

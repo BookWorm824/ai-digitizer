@@ -21,7 +21,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .. import (__version__, ai, chatgpt, cleanup, config, ith_docs, projects, settings, threads,
+from .. import (__version__, ai, chatgpt, cleanup, config, ith_docs, projects, settings, split_docs, threads,
                 worksheet)
 from ..pipeline import applique, ith
 from ..pipeline import PipelineError, run_pipeline
@@ -54,7 +54,7 @@ def _safe_name(filename: str | None) -> str:
 
 def _fit_box(size: str, custom_in: float | None) -> tuple[float, float]:
     if size == "custom":
-        inches = min(12.0, max(0.5, float(custom_in or 4.0)))
+        inches = min(20.0, max(0.5, float(custom_in or 4.0)))
         return inches * config.MM_PER_INCH, inches * config.MM_PER_INCH
     for s in config.sizes():
         if s["id"] == size and "w_in" in s:
@@ -317,7 +317,7 @@ async def create_job(cleanup_id: str | None = Form(None), version: str = Form("l
         JOBS[job_id] = job
     colors = int(min(config.RULES["max_colors"], max(1, colors)))
     if size_in:                     # a size chosen on the Stitches screen: the widest side
-        side = min(12.0, max(0.5, float(size_in))) * config.MM_PER_INCH
+        side = min(20.0, max(0.5, float(size_in))) * config.MM_PER_INCH
         fit = (side, side)
 
     # ChatGPT helps plan the stitches when it is connected, unless the user turned it off
@@ -358,10 +358,16 @@ def _finish_files(job: dict, write) -> None:
         w = write()
     except Exception:  # noqa: BLE001 - the preview stays; the files are reported as failed
         _log_error(traceback.format_exc())
-        w = {"files": {}, "dieline": {}, "extras": {},
+        w = {"files": {}, "dieline": {}, "extras": {}, "hoopings": {},
              "messages": [{"level": "red", "fixes": [],
                            "text": "The machine files couldn't be saved. Please try again."}]}
     job["paths"].update({fmt: info.pop("path") for fmt, info in w["files"].items()})
+    if result.get("hoopings"):          # a design too big for the hoop: one file per hooping
+        got = w.get("hoopings") or {}
+        job["hoopings"] = {k: {fmt: d["path"] for fmt, d in files.items()} for k, files in got.items()}
+        result["hoopings"] = dict(result["hoopings"], items=[
+            dict(item, files={fmt: {"ok": d["ok"]} for fmt, d in got.get(str(item["n"]), {}).items()})
+            for item in result["hoopings"]["items"]])
     if result.get("project"):
         job["dieline"] = {fmt: d.pop("path") for fmt, d in w["dieline"].items()}
         job["extras"] = {key: {fmt: d.pop("path") for fmt, d in e["files"].items()}
@@ -472,6 +478,13 @@ def all_files(job_id: str, brand: str = threads.DEFAULT_BRAND, machine: str = ""
             z.writestr(f"{name} fabric pieces (Cricut).svg", applique.cut_svg(fabric, 72.0))
             z.writestr(f"{name} fabric pieces (ScanNCut).svg", applique.cut_svg(fabric, 96.0))
             z.writestr(f"{name} fabric pieces to print.pdf", ith_docs.fabric_pdf(job["result"]))
+        hooped = job["result"].get("hoopings")
+        if hooped:
+            for item in hooped["items"]:
+                for fmt, path in job.get("hoopings", {}).get(str(item["n"]), {}).items():
+                    if item["files"].get(fmt, {}).get("ok"):
+                        z.write(path, f"{item['name']}.{fmt}")
+            z.writestr(f"{name} how to line up the hoopings.pdf", split_docs.hoopings_pdf(job["result"]))
         if job["result"].get("project"):
             z.writestr(f"{name} instructions.pdf", ith_docs.instructions_pdf(job["result"]))
             z.writestr(f"{name} cutting templates.pdf", ith_docs.templates_pdf(job["result"]))
@@ -484,6 +497,30 @@ def all_files(job_id: str, brand: str = threads.DEFAULT_BRAND, machine: str = ""
                         z.write(path, f"{name} {key}.{fmt}")
     return Response(buf.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{name} - all files.zip"'})
+
+
+@app.get("/api/jobs/{job_id}/hooping/{n}/{fmt}")
+def hooping_file(job_id: str, n: str, fmt: str):
+    """One hooping of a design too big for the hoop, as a machine file."""
+    job = _files_job(job_id)
+    hooped = job["result"].get("hoopings")
+    item = next((i for i in (hooped or {}).get("items", []) if str(i["n"]) == n), None)
+    path = job.get("hoopings", {}).get(n, {}).get(fmt)
+    if not item or not path or not item["files"].get(fmt, {}).get("ok"):
+        raise HTTPException(404, "That file isn't ready.")
+    return FileResponse(path, filename=Path(path).name, media_type="application/octet-stream")
+
+
+@app.get("/api/jobs/{job_id}/hoopings.pdf")
+def hoopings_sheet(job_id: str):
+    """The sheet for a design sewn in several hoopings: where each one goes and how to line
+    them up."""
+    job = _files_job(job_id)
+    if not job["result"].get("hoopings"):
+        raise HTTPException(404, "This design fits one hooping.")
+    name = f"{job['result']['name']} how to line up the hoopings.pdf"
+    return Response(split_docs.hoopings_pdf(job["result"]), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 CUT_FILES = {"cricut": (72.0, "Cricut"), "scanncut": (96.0, "ScanNCut")}

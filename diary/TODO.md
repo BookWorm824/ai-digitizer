@@ -11,7 +11,9 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
   try, on the Stitches step: Add words > Layout (round a circle, monogram); Draw with a
   right-click for a curve point; click a part > Show more > Move it / Line up with others;
   View > Add a guide; Design > Change single stitches; click a filled part > Fabric piece
-  (appliqué), then look at the Download step for the cut files.
+  (appliqué), then look at the Download step for the cut files; a cartoon picture with a
+  black outline and shading (one colour per area, tick box to keep the shading); a design
+  at 12.5 in or bigger (Download step: a file per hooping and a sheet to print).
 - The five rounds are pushed (12-10 late night): run `start.bat` to update, then try, on the
   Stitches step: click a part > Show more (your own numbers, Fill rows, "Use a style…",
   "Stop before it"), "Several directions" on a filled part, Design > Mirror / Repeat the
@@ -28,8 +30,10 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
 - [ ] **In progress overnight 12-10 to 12-11** (Lauren: "I'm going to bed for the night - keep
       going down the list and adding features - use chrome if you need internet").
       Done so far (see Done): rest of Step 4, fill under satin borders, lettering power,
-      appliqué (Step 5.5). Then on down Step 5 as time allows (splitting big designs,
-      picture clean-up, diagonal return rows).
+      appliqué (Step 5.5), outlined pictures one colour per area (5.7), big designs split
+      into hoopings (5.6). Diagonal return rows (5.8): training done, three trials made no
+      clear improvement (even thread left fabric showing), so no change; see diary 12-11
+      0821 for what to try next.
       Commit locally; do NOT push until Lauren says.
 - [ ] Left from the appliqué round: zigzag (tackle twill) and blanket-stitch edges, fabric
       pieces that overlap each other, a Silhouette (DXF) cut file, the border shifted
@@ -88,7 +92,9 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
   - [x] Contour / offset / spiral fills with even density (built 12-10 night, not pushed).
   - [x] Pull compensation per side: less where a side lies over an earlier fill (12-10 night).
   - [ ] Picture clean-up: an area closed in by a black outline becomes one colour.
-  - [ ] Diagonal return rows in turning fills.
+  - [ ] Diagonal return rows in turning fills. (Tried 12-11: thinning whole rows on the
+        inside of a bend either leaves fabric showing or adds stitches; next try true
+        diagonal returns or thinning needle points. Diary 12-11 0821.)
   - [ ] Negative underlay inset where two satin columns join.
 - [ ] Ideas from EmbroideryTrace (12-09, see that day's diary entries):
   - [ ] Click an area -> choose its stitch look in plain words: "Smooth and shiny" (satin),
@@ -114,7 +120,14 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
       - Appliqué (Step 5.5): click a filled part > "Fabric piece". Outline, a stop to lay
         the fabric, tack-down, satin border with mitred corners. Cut it first (cut files
         for Cricut and ScanNCut, shapes to print), trim it in the hoop, or raw edge.
-      499 tests pass; bench unchanged at 8.93. Diary: 12-11 0025 and 12-11 0121.
+      - Outlined pictures (Step 5.7): a cartoon with a dark outline gets one colour per
+        closed-in area (no shading threads); tick box on the Stitches step to keep shading.
+        Also fixed: the white of an eye ringed by a satin was sewn over by the face fill.
+      - Big designs split into hoopings (Step 5.6): over the hoop (up to 20 in), a file per
+        hooping with lining-up crosses, the steps, and a sheet to print.
+      Tests all pass (557 + the updated ones); bench 8.93 -> 8.94 from stitches, 9.10 counting
+      the five 10 in designs that are now split instead of red. Diary: 12-11 0025, 0121,
+      0153, 0257, 0745, 0821.
 - [x] **"Build the next 5 steps"** (12-10 night; pushed 2af26f2 when Lauren said "Push it").
       Step 3 (Show more: own numbers, start/end dots, colour drag, sew first/last, fix an
       edge, knife, pen), flattening layer + basting, less pull on a side over an earlier

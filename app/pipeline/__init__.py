@@ -8,6 +8,7 @@ and hand it the picture the user chose.
 from __future__ import annotations
 
 import hashlib
+import math
 import json
 import threading
 from collections import OrderedDict
@@ -19,7 +20,7 @@ from shapely.ops import unary_union
 
 from . import (aiplan, analyze, applique, classify, clean, edits as edits_stage, export, handwork, intake, ith,
                simplify,
-               lettering, optimize, sequence, stitch, validate, vectorize)
+               lettering, optimize, sequence, split, stitch, validate, vectorize)
 from .common import PipelineError, hex_of
 
 __all__ = ["run_pipeline", "PipelineError"]
@@ -61,6 +62,7 @@ LABELS = {
     "stitch": "Laying stitches…",
     "sequence": "Planning the sewing order…",
     "validate": "Checking the design…",
+    "split": "Splitting it into hoopings…",
     "export": "Saving your files…",
 }
 
@@ -336,6 +338,61 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         prep_note = None
     check = validate.run(plan, stitched, classified, fabric, config.hoops(), rules,
                          dict(hints or {}, density=density), debug_dir)
+    hooped = None
+    if (check["hoop"] is None and plan["stitch_count"] and not made and not plan.get("applique")
+            and rules.get("split_big", True)):
+        # Too big for the largest hoop: sewn in several hoopings (split.py), one file each
+        say("split")
+        r_split = dict(rules, **(classified.get("rules_over") or {}))
+
+        def build_part(objs):
+            st = stitch.run(dict(classified, objects=[dict(o) for o in objs]), r_split, None)
+            if not st["objects"]:
+                return {"blocks": [], "stitch_count": 0, "trims": 0, "color_changes": 0,
+                        "bounds": (0.0, 0.0, 0.0, 0.0)}
+            return sequence.run(st, palette, r_split, classified["order"], None,
+                                fixed=bool(classified.get("order_fixed")))
+        hooped = split.make(classified, config.hoops(), r_split, build_part)
+    if hooped:
+        too_big = [m for m in check["messages"] if m["text"].startswith("This design is too big for")]
+        check["messages"] = [m for m in check["messages"] if m not in too_big]
+        n_h = len(hooped["hoopings"])
+        check["messages"].insert(0, {"level": "yellow", "fixes": too_big[0]["fixes"] if too_big else [],
+                                     "text": f"Too big for one hoop, so it is split into {n_h} hoopings "
+                                             f"of the {hooped['hoop']['name']} hoop"
+                                             + (" turned sideways" if hooped["turned"] else "")
+                                             + ". The Download step has a file for each one and a "
+                                               "sheet showing how to line them up."})
+        for text in hooped["problems"]:
+            check["messages"].append({"level": "yellow", "text": text, "fixes": []})
+        # Only just over? (Training 12-11: shrinking a little beats an extra hooping that
+        # sews a thin strip.) Offer the biggest size that needs fewer hoopings, if it is
+        # no more than 15 % smaller.
+        light = [h["n"] for h in hooped["hoopings"]
+                 if h["plan"]["stitch_count"] < 0.05 * plan["stitch_count"]]
+        bx0, by0, bx1, by1 = plan["bounds"]
+        side = max(bx1 - bx0, by1 - by0)
+        now_in = side / config.MM_PER_INCH
+        if light and side > 0:
+            size = math.floor(now_in * 4) / 4 - 0.25
+            while size >= 0.85 * now_in:
+                k = size / now_in
+                lay = split.layout((0.0, 0.0, (bx1 - bx0) * k, (by1 - by0) * k), config.hoops(),
+                                   r_split["hoop_margin_mm"])
+                if lay is not None and lay["nx"] * lay["ny"] < n_h:
+                    fewer = lay["nx"] * lay["ny"]
+                    which = " and ".join(str(n) for n in light)
+                    check["messages"].append({
+                        "level": "yellow",
+                        "text": f"Hooping{'s' if len(light) > 1 else ''} {which} only sew{'' if len(light) > 1 else 's'} "
+                                f"a thin strip at the edge. At {size:g} in it needs {fewer} hoopings.",
+                        "fixes": [{"label": f"Make it {size:g} in ({fewer} hoopings)",
+                                   "set": {"size_in": size}}]})
+                    break
+                if lay is None:
+                    break
+                size -= 0.25
+        check["status"] = "red" if any(m["level"] == "red" for m in check["messages"]) else "yellow"
     say("export")
     preview_path = str(out_dir / f"{name}_preview.png")
     notes = [prep_note] if prep_note else []
@@ -371,6 +428,14 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                 "text": f"The {fmt.upper()} file didn't pass its safety check, so don't sew it. "
                         "Please try again.", "fixes": []}
                for fmt, info in files.items() if not info["ok"]]
+        hooping_files = {}
+        for h in (hooped or {}).get("hoopings", []):
+            got = export.write_files(h["plan"], out_dir, f"{name} hooping {h['n']} of {h['of']}")
+            hooping_files[str(h["n"])] = got
+            bad += [{"level": "red", "fixes": [],
+                     "text": f"The {fmt.upper()} file for hooping {h['n']} didn't pass its safety "
+                             "check, so don't sew it. Please try again."}
+                    for fmt, info in got.items() if not info["ok"]]
         return {
             "files": {fmt: {"ok": info["ok"], "path": info["path"], "stitches": info["stitches"]}
                       for fmt, info in files.items()},
@@ -380,11 +445,14 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                            "files": {fmt: {"ok": info["ok"], "path": info["path"]}
                                      for fmt, info in e["files"].items()}}
                        for k, e in extras.items()},
+            "hoopings": {k: {fmt: {"ok": info["ok"], "path": info["path"]}
+                             for fmt, info in got.items()}
+                         for k, got in hooping_files.items()},
             "messages": bad,
         }
 
     if files_later:
-        written = {"files": {}, "dieline": {}, "extras": {}, "messages": []}
+        written = {"files": {}, "dieline": {}, "extras": {}, "hoopings": {}, "messages": []}
     else:
         written = write_all()
         for m in written["messages"]:
@@ -467,6 +535,22 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                     **({"fabric": b["fabric"]} if b.get("fabric") else {})}
                    for b in plan["blocks"]],
         "bounds": [round(v, 2) for v in plan["bounds"]],
+        "hoopings": None if not hooped else {
+            "hoop": hooped["hoop"], "turned": hooped["turned"], "overlap_mm": hooped["overlap_mm"],
+            "cut": hooped["cut"], "steps": split.steps(hooped),
+            "items": [{"n": h["n"], "of": h["of"], "name": f"{name} hooping {h['n']} of {h['of']}",
+                       "field": [round(v, 2) for v in h["field"]],
+                       "marks_first": [[round(x, 2), round(y, 2)] for x, y in h["marks_first"]],
+                       "marks_last": [[round(x, 2), round(y, 2)] for x, y in h["marks_last"]],
+                       "stitches": h["plan"]["stitch_count"],
+                       "colors": len({b["color"] for b in h["plan"]["blocks"] if b["color"] >= 0}),
+                       "size_in": [round((h["plan"]["bounds"][2] - h["plan"]["bounds"][0]) / config.MM_PER_INCH, 2),
+                                   round((h["plan"]["bounds"][3] - h["plan"]["bounds"][1]) / config.MM_PER_INCH, 2)],
+                       "blocks": [{"hex": hex_of(b["rgb"]), **({"marks": True} if b.get("marks") else {}),
+                                   "segments": [[round(v, 2) for pt in sg for v in pt] for sg in b["segments"]]}
+                                  for b in h["plan"]["blocks"]],
+                       "files": {fmt: {"ok": i["ok"]} for fmt, i in written["hoopings"].get(str(h["n"]), {}).items()}}
+                      for h in hooped["hoopings"]]},
         "files": written["files"],
         "files_pending": files_later,
         "preview": preview_path,

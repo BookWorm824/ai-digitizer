@@ -680,7 +680,7 @@ function showResult() {
   const sizeNow = r.project ? r.project.size_in : s.size_in;
   $('#sizeOut').textContent = `${sizeNow} in`;
   $('#smaller').disabled = sizeNow <= (r.project ? 1.5 : 0.75);
-  $('#bigger').disabled = sizeNow >= (!r.project ? 12 : r.project.type === 'pillowpanel' ? 18 : 7);
+  $('#bigger').disabled = sizeNow >= (!r.project ? 20 : r.project.type === 'pillowpanel' ? 18 : 7);
   $('#density').value = String(r.density);
   renderDensityHint(r.density);
   $('#insideRow').hidden = !r.inside.present;
@@ -709,7 +709,7 @@ function showResult() {
 // and stitch again.
 function applyFix(set, label = 'The fix') {
   change(label, () => {
-    if (set.size_in !== undefined) state.sizeIn = Math.min(12, Math.max(0.5, Number(set.size_in)));
+    if (set.size_in !== undefined) state.sizeIn = Math.min(20, Math.max(0.5, Number(set.size_in)));
     if (set.density !== undefined) state.density = Math.min(2, Math.max(-2, Number(set.density)));
     if (set.drop_text_mm !== undefined) state.dropTextMm = Number(set.drop_text_mm) || 0;
   });
@@ -2237,6 +2237,34 @@ function renderDownload() {
   $('#zipBtn').href = `api/jobs/${state.jobId}/all.zip?${q}`;
   $('#instructionsBtn').hidden = !r.project;
   $('#templatesBtn').hidden = !r.project || r.project.pieces.length === 0;
+  const hp = r.hoopings;
+  $('#hoopBox').hidden = !hp;
+  if (hp) {
+    const n = hp.items.length;
+    $('#hoopTitle').textContent = `Too big for one hoop: sewn in ${n} hoopings`;
+    $('#hoopSize').textContent = `Use the ${hp.hoop.name} hoop${hp.turned ? ' (turned sideways)' : ''} for every file, `
+      + 'and sew them in order. Each file ends with two small crosses that show where the next one lines up.';
+    const box = $('#hoopLinks');
+    box.innerHTML = '';
+    for (const it of hp.items) {
+      const ok = it.files && it.files[fmt] && it.files[fmt].ok;
+      const a = el('a', ok ? 'btn primary' : 'btn', `File ${it.n} of ${n}: ${fmt.toUpperCase()}`
+        + ` (${it.stitches.toLocaleString()} stitches)`);
+      if (ok) {
+        a.href = `api/jobs/${state.jobId}/hooping/${it.n}/${fmt}`;
+        a.setAttribute('download', '');
+      } else {
+        a.style.pointerEvents = 'none';
+        a.style.opacity = '.45';
+        a.title = r.files_pending ? 'Being saved…' : "This file didn't pass its safety check.";
+      }
+      box.append(a);
+    }
+    const ol = $('#hoopSteps');
+    ol.innerHTML = '';
+    for (const t of hp.steps) ol.append(el('li', '', t));
+    $('#hoopSheet').href = `api/jobs/${state.jobId}/hoopings.pdf`;
+  }
   const fab = r.applique;
   $('#fabricBox').hidden = !fab;
   $('#fabricLinks').hidden = !fab;
@@ -2287,7 +2315,9 @@ function renderDownload() {
     btn.textContent = `Download ${fmt.toUpperCase()} file`;
     btn.style.pointerEvents = '';
     btn.style.opacity = '';
-    $('#downloadNote').textContent = `${r.name}.${fmt} · checked: ${file.stitches.toLocaleString()} stitches read back correctly`;
+    $('#downloadNote').textContent = r.hoopings
+      ? `This is the whole design in one file, for a machine with a hoop big enough. For your hoop, use the ${r.hoopings.items.length} files below.`
+      : `${r.name}.${fmt} · checked: ${file.stitches.toLocaleString()} stitches read back correctly`;
   } else {
     btn.removeAttribute('href');
     btn.textContent = 'File not ready';
@@ -2298,7 +2328,9 @@ function renderDownload() {
 
   const notes = [
     `Stabilizer for ${r.fabric.name.toLowerCase()}: ${r.fabric.stabilizer.toLowerCase()}.`,
-    r.check.hoop ? `Hoop: ${r.check.hoop} or larger.` : 'This design does not fit any hoop yet. Go back and choose a smaller size.',
+    r.check.hoop ? `Hoop: ${r.check.hoop} or larger.`
+      : r.hoopings ? `Hoop: ${r.hoopings.hoop.name}, ${r.hoopings.items.length} times (see the files above).`
+        : 'This design does not fit any hoop yet. Go back and choose a smaller size.',
     `Finished size: ${r.stats.width_in} × ${r.stats.height_in} inches.`,
   ];
   for (const n of r.fabric.notes || []) notes.push(n);

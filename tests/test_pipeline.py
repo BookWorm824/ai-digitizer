@@ -281,9 +281,18 @@ def test_hoop_choice():
 
 
 def test_validator_flags_a_design_too_big_for_any_hoop(tmp_path):
+    # (with splitting turned off; normally such a design is split into hoopings, below)
+    r = run_pipeline((IMAGES / "logo_blocks.png").read_bytes(), tmp_path, "big",
+                     fit_w_mm=320, fit_h_mm=320, debug=False, overrides={"split_big": False})
+    assert r["check"]["status"] == "red" and r["check"]["hoop"] is None
+    assert r["hoopings"] is None
+
+
+def test_a_design_too_big_for_any_hoop_is_split_instead(tmp_path):
     r = run_pipeline((IMAGES / "logo_blocks.png").read_bytes(), tmp_path, "big",
                      fit_w_mm=320, fit_h_mm=320, debug=False)
-    assert r["check"]["status"] == "red" and r["check"]["hoop"] is None
+    assert r["check"]["status"] != "red" and r["check"]["hoop"] is None
+    assert r["hoopings"] and len(r["hoopings"]["items"]) >= 2
 
 
 # ------------------------------------------------------------------------------ 10. export

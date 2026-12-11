@@ -257,7 +257,8 @@ def _fix(result, label_start):
 def test_too_big_for_any_hoop_offers_make_it_fit_and_the_fix_works(tmp_path):
     data = (IMAGES / "logo_blocks.png").read_bytes()
     big = run_pipeline(data, tmp_path / "a", "x", fit_w_mm=320, fit_h_mm=320, debug=False)
-    assert big["check"]["status"] == "red"
+    # it is split into hoopings, and shrinking it to fit one hoop is still offered
+    assert big["hoopings"] and big["check"]["status"] == "yellow"
     size = _fix(big, "Make it fit")["size_in"]
     side = size * 25.4
     fixed = run_pipeline(data, tmp_path / "b", "x", fit_w_mm=side, fit_h_mm=side, debug=False)

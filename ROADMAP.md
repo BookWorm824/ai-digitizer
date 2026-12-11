@@ -295,7 +295,18 @@ ruler, box-selecting stitches, "make the same size", panning while a tool is ope
    edge. Still to do: zigzag and blanket-stitch edges, fabric pieces that overlap each
    other, a Silhouette (DXF) cut file.
 6. Splitting big designs over several hoopings.
+   **Built 12-11 overnight (committed, not pushed):** a design too big for the largest hoop
+   (up to 20 in now) is split automatically into the fewest hoopings of that hoop. Parts that
+   fit stay whole; the rest are cut inside the overlap, never through a letter, with a small
+   stitch overlap at the cut. Each file ends (and the next begins) with two pink crosses for
+   lining up. The Download step has a file per hooping, the steps, and a sheet to print. If
+   an extra hooping only sews a thin strip, it offers a slightly smaller size. Still to do:
+   show the hoop areas on the Stitches screen, choose a smaller hoop, multi-position hoops.
 7. Picture clean-up: an area closed in by a black outline becomes one colour.
+   **Built 12-11 overnight (committed, not pushed):** cartoon-style pictures with a dark
+   outline get one colour per closed-in area: soft and hard-edged shading, blends and specks
+   join the area's main colour; a sharp second colour (cheeks) stays. A tick box on the
+   Stitches step turns it off. Still to do: coloured or white outlines.
 8. Diagonal return rows in turning fills; negative underlay inset where columns join.
 9. Photo stitch, fancy textured fills, smooth colour blends.
 10. Design library, merging designs, and a transparent PNG for product listings.
