@@ -17,7 +17,7 @@ from typing import Callable
 from .. import ai, config, threads
 from shapely.ops import unary_union
 
-from . import (aiplan, analyze, classify, clean, edits as edits_stage, export, intake, ith, simplify,
+from . import (aiplan, analyze, classify, clean, edits as edits_stage, export, handwork, intake, ith, simplify,
                lettering, optimize, sequence, stitch, validate, vectorize)
 from .common import PipelineError, hex_of
 
@@ -308,6 +308,11 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
     if project:                 # wrap the construction steps around the decoration
         decoration = unary_union([o["shape"] for o in stitched["objects"] if o.get("shape") is not None])
         plan, made = ith.build(plan, decoration, project, rules)
+    if edits:                   # single stitches the user changed by hand, done last
+        n_ok, lost = handwork.stitch_edits(plan, edits, ref)
+        applied += n_ok
+        if lost:
+            classified = dict(classified, edit_notes=list(classified.get("edit_notes", [])) + lost)
     say("validate")
     if prep.get("baste") in ("outline", "box") and rules.get("no_baste"):
         prep_note = (f"No basting line on {fabric['name'].lower()}: the needle holes would stay "

@@ -70,7 +70,7 @@ import numpy as np
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import split as split_geom, unary_union
 
-from . import classify, lettering, turning
+from . import classify, handwork, lettering, turning
 from .common import hex_of, polygons_of
 
 TEXT_GROUP = 10000          # sewing-order groups for added words, after retyped rows
@@ -274,9 +274,11 @@ def drawn(e: dict, ref: float, color: int, rules: dict) -> tuple[list, str | Non
     width decides the stitch: a thin line runs, a band is satin, anything wider is filled."""
     pts = _pts(e["points"], ref)
     look = e.get("look") or "auto"
+    if e.get("closed") and len(pts) < 3:
+        return [], "Draw at least three points to make a shape."
+    # curve points: the outline bends smoothly through them (handwork.curved)
+    pts = handwork.curved(pts, e.get("curves"), bool(e.get("closed")))
     if e.get("closed"):
-        if len(pts) < 3:
-            return [], "Draw at least three points to make a shape."
         poly = Polygon(pts).buffer(0).buffer(0.3).buffer(-0.3)
         if poly.is_empty or poly.area < 2.0:
             return [], "That shape is too small to sew."
@@ -385,6 +387,16 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
                         over[key] = int(round(v)) if key == "tie_passes" else v
                 applied += 1
                 continue
+            if kind == "stitch":
+                continue                        # done on the finished stitches (handwork)
+            if kind == "align":
+                done = _align(objects, rows, e, ref)
+                if done is None:
+                    notes.append({"index": n_edit, "text": "Pick at least two parts to line up, or three to space evenly."})
+                    continue
+                objects, rows = done
+                applied += 1
+                continue
             if kind in ("mirror", "repeat"):
                 done = _whole(objects, rows, e)
                 if done is None:
@@ -475,6 +487,27 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
             if n is None:
                 continue
             obj = objects[n]
+            if kind in ("move", "center"):
+                mates = _mates(objects, n)
+                if kind == "move":
+                    dx = _clamp(float(e["by"][0]) * ref, (-2 * ref, 2 * ref))
+                    dy = _clamp(float(e["by"][1]) * ref, (-2 * ref, 2 * ref))
+                else:
+                    # centre it on the rest of the design (a name under a logo)
+                    rest = [shape_of(o) for i, o in enumerate(objects) if i not in mates]
+                    rest = [g for g in rest if g is not None and not g.is_empty]
+                    if not rest:
+                        notes.append({"index": n_edit, "text": "There is nothing else in the design to centre it on."})
+                        continue
+                    ax0, ay0, ax1, ay1 = _box(objects, mates)
+                    bx0, by0, bx1, by1 = unary_union(rest).bounds
+                    dx = (bx0 + bx1 - ax0 - ax1) / 2 if e.get("axis") in ("x", "both") else 0.0
+                    dy = (by0 + by1 - ay0 - ay1) / 2 if e.get("axis") in ("y", "both") else 0.0
+                if abs(dx) < 0.01 and abs(dy) < 0.01:
+                    continue
+                objects, rows = _shift_parts(objects, rows, mates, dx, dy)
+                applied += 1
+                continue
             if kind == "settings":
                 c = _settings(e)
                 o2 = dict(obj)
@@ -570,12 +603,13 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
                     pts = _pts(e.get("line") or [], ref)
                     if len(pts) < 2:
                         continue
-                    objects[n] = dict(obj, line=LineString(pts))
+                    objects[n] = dict(obj, line=LineString(handwork.curved(pts, e.get("curves"), False)))
                     applied += 1
                     continue
                 pts = _pts(e.get("ring") or [], ref)
                 if len(pts) < 3:
                     continue
+                pts = handwork.curved(pts, e.get("curves"), True)
                 old = shape_of(obj)
                 holes = unary_union([Polygon(r) for p in polygons_of(old) for r in p.interiors]) \
                     if any(p.interiors for p in polygons_of(old)) else None
@@ -688,6 +722,8 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
             applied += 1
         except (KeyError, ValueError, TypeError, IndexError):
             continue                            # a malformed edit is skipped, never fatal
+    if any(o.get("placed") or o.get("drawn") for o in objects):
+        objects = handwork.trim_under(objects, order, rules)
     used = {o["color"] for o in objects}
     return (dict(classified, objects=objects, order=[c for c in order if c in used],
                  rows=list(rows.values()), edit_notes=notes, order_fixed=fixed_order,
@@ -727,6 +763,88 @@ def _moved(o: dict, fn) -> dict:
         else:
             out[k] = v
     return out
+
+
+def _mates(objects: list, n: int) -> set:
+    """The parts that move together with part n: the whole of a line of words."""
+    o = objects[n]
+    if o.get("text_row") is not None:
+        return {i for i, q in enumerate(objects) if q.get("text_row") == o["text_row"]}
+    if o.get("seq") is not None:
+        return {i for i, q in enumerate(objects) if q.get("seq") is not None and q["seq"][0] == o["seq"][0]}
+    return {n}
+
+
+def _box(objects: list, idx) -> tuple:
+    """The outer box of some parts, by their outlines (not their stitches: training 12-11)."""
+    shapes = [shape_of(objects[i]) for i in idx]
+    return unary_union([g for g in shapes if g is not None]).bounds
+
+
+def _shift_parts(objects: list, rows: dict, idx, dx: float, dy: float):
+    def shift(a):
+        return np.asarray(a, float) + [dx, dy]
+    objects = list(objects)
+    rows = dict(rows)
+    for i in idx:
+        objects[i] = dict(_moved(objects[i], shift), placed=True)
+        r = objects[i].get("text_row")
+        if r is not None and r in rows and not rows[r].get("_moved_now"):
+            rows[r] = dict(_moved(rows[r], shift), _moved_now=True)
+    for r in list(rows):
+        if rows[r].get("_moved_now"):
+            rows[r] = {k: v for k, v in rows[r].items() if k != "_moved_now"}
+    return objects, rows
+
+
+ALIGN = ("left", "center", "right", "top", "middle", "bottom", "across", "down")
+
+
+def _align(objects: list, rows: dict, e: dict, ref: float):
+    """Line parts up, or space them evenly (training 12-11: the usual six plus "space evenly
+    across / down"; lining up needs two parts, spacing needs three; a line of words counts
+    as one; parts line up with the LAST one picked, as in Wilcom and BERNINA)."""
+    how = e.get("how")
+    if how not in ALIGN:
+        return None
+    groups = []
+    for at in e.get("ats") or []:
+        n = find(objects, float(at[0]) * ref, float(at[1]) * ref)
+        if n is None:
+            continue
+        m = _mates(objects, n)
+        if m not in groups:
+            groups.append(m)
+    if len(groups) < (3 if how in ("across", "down") else 2):
+        return None
+    boxes = [_box(objects, g) for g in groups]
+    moves = []
+    if how in ("across", "down"):
+        k = 0 if how == "across" else 1
+        ordered = sorted(range(len(groups)), key=lambda i: boxes[i][k] + boxes[i][k + 2])
+        sizes = [boxes[i][k + 2] - boxes[i][k] for i in ordered]
+        span = boxes[ordered[-1]][k + 2] - boxes[ordered[0]][k]
+        gap = (span - sum(sizes)) / (len(ordered) - 1)
+        pos = boxes[ordered[0]][k]
+        for i, size in zip(ordered, sizes):
+            d = pos - boxes[i][k]
+            moves.append((i, (d, 0.0) if k == 0 else (0.0, d)))
+            pos += size + gap
+    else:
+        ax0, ay0, ax1, ay1 = boxes[-1]              # the last part picked stays put
+        for i, (x0, y0, x1, y1) in enumerate(boxes[:-1]):
+            d = {"left": (ax0 - x0, 0.0), "right": (ax1 - x1, 0.0),
+                 "center": ((ax0 + ax1 - x0 - x1) / 2, 0.0),
+                 "top": (0.0, ay0 - y0), "bottom": (0.0, ay1 - y1),
+                 "middle": (0.0, (ay0 + ay1 - y0 - y1) / 2)}[how]
+            moves.append((i, d))
+    done = False
+    for i, (dx, dy) in moves:
+        if abs(dx) < 0.01 and abs(dy) < 0.01:
+            continue
+        objects, rows = _shift_parts(objects, rows, groups[i], dx, dy)
+        done = True
+    return (objects, rows) if done else None
 
 
 def _whole(objects: list, rows: dict, e: dict):
@@ -854,6 +972,10 @@ def areas(objects: list, palette: list, rows: list | None = None, rules: dict | 
                 a["angle"] = round(best_fill_angle(o["poly"], FILL_ANGLES[o["color"] % 2],
                                                    rules.get("fill_spacing_mm", 0.4)), 1)
                 a["auto"] = True
+        if o.get("text_row") is not None:
+            a["mate"] = f"r{o['text_row']}"
+        elif o.get("seq") is not None:
+            a["mate"] = f"g{o['seq'][0]}"
         if o.get("text_row") is not None:
             a["text"] = True
             a["words"] = words.get(o["text_row"]) or ""

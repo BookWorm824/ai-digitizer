@@ -395,6 +395,7 @@ async function startCleanup() {
   state.density = 0;
   state.inside = 'auto';
   state.prep = { flatten: 'auto', raise_letters: false, flatten_shape: 'outline', baste: 'off' };
+  state.guides = [];
   state.dropTextMm = 0;
   state.letters = 'auto';
   state.edits = [];
@@ -1662,6 +1663,12 @@ function setupScreen3() {
     }
     if (turn.on) return;
     const hit = areaAt(e.clientX, e.clientY);
+    // picking several parts to line up (arrange-tools.js): Shift-click, or once picking has begun
+    if (typeof pickPart === 'function' && (e.shiftKey || picking())) {   // eslint-disable-line no-undef
+      closeAreaMenu();
+      if (hit) pickPart(hit); else clearPicks();                         // eslint-disable-line no-undef
+      return;
+    }
     if (!hit) { closeAreaMenu(); return; }
     openCard(hit, e.clientX, e.clientY);
   });
@@ -2177,7 +2184,7 @@ async function saveProject() {
   form.append('settings_json', JSON.stringify({
     version: state.version, colors: state.colors, sizeIn: state.sizeIn, density: state.density,
     inside: state.inside, prep: state.prep, edits: state.edits, garment: state.garment, letters: state.letters,
-    aiAssist: state.aiAssist, dropTextMm: state.dropTextMm,
+    aiAssist: state.aiAssist, dropTextMm: state.dropTextMm, guides: state.guides || [],
     past: state.past.slice(-30), future: state.future.slice(-30),     // undo works after reopening
   }));
   try {
@@ -2271,6 +2278,7 @@ async function openProject(id) {
     state.past = Array.isArray(st.past) ? st.past : [];
     state.future = Array.isArray(st.future) ? st.future : [];
     state.garment = st.garment || state.garment;
+    state.guides = Array.isArray(st.guides) ? st.guides : [];
     state.result = null;
     state.stitchedFor = null;
     if (pr.result.spend) state.ai = pr.result.spend;

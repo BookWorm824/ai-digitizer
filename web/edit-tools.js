@@ -9,6 +9,7 @@ Object.assign(EDIT_LABELS, {
   settings: 'Own settings', ends: 'Start and end points', sew: 'Sewing order',
   colororder: 'Color order', reshape: 'Fix an edge', cut: 'Knife', draw: 'Draw a part',
   pattern: 'Fill rows', directions: 'Direction lines', stop: 'Stop',
+  move: 'Move', center: 'Centre', align: 'Line up', stitch: 'Single stitches',
   threadends: 'Thread ends', mirror: 'Mirror', repeat: 'Repeat',
 });
 
@@ -195,8 +196,115 @@ renderOrder = function renderOrderWithDrag() {
 };
 
 // ───────────────────────── tools drawn over the design ─────────────────────────
-const ed = { mode: null, hit: null, pts: [], drag: -1, start: null, end: null, knife: null,
-  closed: false, replace: null, hover: null, lines: [] };
+const ed = { mode: null, hit: null, pts: [], curve: [], drag: -1, start: null, end: null, knife: null,
+  closed: false, replace: null, hover: null, lines: [], last: -1 };
+// more tools (arrange-tools.js) plug in here: { label, start, text, draw, down, move, up, key, done }
+const TOOLS = {};
+
+// ───────────────────────── curve points ─────────────────────────
+// Training 12-11: a point is a corner (click) or a curve point (right-click). The outline
+// passes through its curve points; corner, curve, corner is an arc. The same rule is in
+// app/pipeline/handwork.py, which makes the real outline.
+function arcThrough(a, b, c, step) {
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+  const chord = Math.hypot(c[0] - a[0], c[1] - a[1]);
+  if (Math.abs(d) < 1e-6 * Math.max(1, chord * chord)) return [a, b, c];
+  const sq = (p) => p[0] * p[0] + p[1] * p[1];
+  const ux = (sq(a) * (b[1] - c[1]) + sq(b) * (c[1] - a[1]) + sq(c) * (a[1] - b[1])) / d;
+  const uy = (sq(a) * (c[0] - b[0]) + sq(b) * (a[0] - c[0]) + sq(c) * (b[0] - a[0])) / d;
+  const r = Math.hypot(a[0] - ux, a[1] - uy);
+  if (r > 50 * Math.max(chord, 1e-6)) return [a, b, c];
+  const ang = (p) => Math.atan2(p[1] - uy, p[0] - ux);
+  const ccw = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) > 0;
+  const sweep = (f, t) => { const v = (((t - f) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return ccw ? v : v - 2 * Math.PI; };
+  const t0 = ang(a);
+  const total = sweep(t0, ang(b)) + sweep(ang(b), ang(c));
+  const n = Math.max(2, Math.ceil(Math.abs(total) * r / step));
+  const out = [a];
+  for (let k = 1; k < n; k += 1) out.push([ux + r * Math.cos(t0 + total * k / n), uy + r * Math.sin(t0 + total * k / n)]);
+  out.push(c);
+  return out;
+}
+
+function splineSpan(p0, p1, p2, p3, step) {
+  const knot = (t, a, b) => t + Math.max(1e-6, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+  const t0 = 0;
+  const t1 = knot(t0, p0, p1);
+  const t2 = knot(t1, p1, p2);
+  const t3 = knot(t2, p2, p3);
+  const n = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 1.2 / step));
+  const mix = (a, b, wa, wb) => [a[0] * wa + b[0] * wb, a[1] * wa + b[1] * wb];
+  const out = [];
+  for (let k = 0; k < n; k += 1) {
+    const t = t1 + (t2 - t1) * k / n;
+    const a1 = mix(p0, p1, (t1 - t) / (t1 - t0), (t - t0) / (t1 - t0));
+    const a2 = mix(p1, p2, (t2 - t) / (t2 - t1), (t - t1) / (t2 - t1));
+    const a3 = mix(p2, p3, (t3 - t) / (t3 - t2), (t - t2) / (t3 - t2));
+    const b1 = mix(a1, a2, (t2 - t) / (t2 - t0), (t - t0) / (t2 - t0));
+    const b2 = mix(a2, a3, (t3 - t) / (t3 - t1), (t - t1) / (t3 - t1));
+    out.push(mix(b1, b2, (t2 - t) / (t2 - t1), (t - t1) / (t2 - t1)));
+  }
+  return out;
+}
+
+function curveThrough(q, step) {
+  if (q.length < 3) return q.slice();
+  if (q.length === 3) return arcThrough(q[0], q[1], q[2], step);
+  const first = [2 * q[0][0] - q[1][0], 2 * q[0][1] - q[1][1]];
+  const last = [2 * q[q.length - 1][0] - q[q.length - 2][0], 2 * q[q.length - 1][1] - q[q.length - 2][1]];
+  const ext = [first, ...q, last];
+  let out = [];
+  for (let i = 1; i < ext.length - 2; i += 1) out = out.concat(splineSpan(ext[i - 1], ext[i], ext[i + 1], ext[i + 2], step));
+  out.push(q[q.length - 1]);
+  return out;
+}
+
+function curvedPath(pts, curve, closed, step = 0.5) {
+  const n = pts.length;
+  if (n < 3 || !curve || !curve.some(Boolean)) return pts.slice();
+  let idx;
+  if (closed) {
+    const corners = [];
+    for (let i = 0; i < n; i += 1) if (!curve[i]) corners.push(i);
+    if (!corners.length) {
+      let out = [];
+      for (let i = 0; i < n; i += 1) out = out.concat(splineSpan(pts[(i - 1 + n) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n], step));
+      return out;
+    }
+    idx = [];
+    for (let k = 0; k <= n; k += 1) idx.push((corners[0] + k) % n);
+  } else {
+    idx = pts.map((_, i) => i);
+  }
+  let out = [];
+  let run = [idx[0]];
+  for (let pos = 1; pos < idx.length; pos += 1) {
+    const j = idx[pos];
+    run.push(j);
+    if (!curve[j] || pos === idx.length - 1) {
+      const piece = curveThrough(run.map((k) => pts[k]), step);
+      out = out.concat(out.length ? piece.slice(1) : piece);
+      run = [j];
+    }
+  }
+  if (closed) out.pop();
+  return out;
+}
+
+// a point's mark: corners are squares, curve points are circles (as in Hatch)
+function pointMark(x, y, curve, cls, r, attrs = '') {
+  return curve ? `<circle class="dot ${cls}" ${attrs} cx="${x}" cy="${y}" r="${r}"/>`
+    : `<rect class="dot ${cls}" ${attrs} x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}"/>`;
+}
+
+// hold Ctrl to keep the next line on a 15-degree step from the last point
+function lockAngle(e, p) {
+  if (!e.ctrlKey || !ed.pts.length) return p;
+  const o = ed.pts[ed.pts.length - 1];
+  const d = Math.hypot(p[0] - o[0], p[1] - o[1]);
+  const a = Math.round(Math.atan2(p[1] - o[1], p[0] - o[0]) / (Math.PI / 12)) * (Math.PI / 12);
+  return [o[0] + d * Math.cos(a), o[1] + d * Math.sin(a)];
+}
 
 // do two straight lines cross? (direction lines may not)
 function segsCross(a, b, c, d) {
@@ -209,8 +317,10 @@ function crossing(i) {
 
 function mmAt(e) {
   const p = pointAt(e.clientX, e.clientY);
-  if (grid.on && !e.altKey) return [Math.round(p.x), Math.round(p.y)];   // snap to 1 mm
-  return [p.x, p.y];
+  if (e.altKey) return [p.x, p.y];                                       // Alt: place freely
+  let q = grid.on ? [Math.round(p.x), Math.round(p.y)] : [p.x, p.y];     // snap to 1 mm
+  if (typeof snapGuides === 'function') q = snapGuides(q, [p.x, p.y]);   // and to guides
+  return q;
 }
 
 // ───────────────────────── grid (View menu, key G) ─────────────────────────
@@ -364,6 +474,8 @@ function startTool(mode, hit) {
   ed.mode = mode;
   ed.hit = hit || null;
   ed.pts = [];
+  ed.curve = [];
+  ed.last = -1;
   ed.drag = -1;
   ed.knife = null;
   ed.closed = false;
@@ -379,6 +491,7 @@ function startTool(mode, hit) {
     const tol = Math.max(0.25, Math.min(1.0, Math.sqrt(a.area || 1) / 40));
     pts = open ? simplify(pts, tol) : simplifyRing(pts, tol);
     ed.pts = pts;
+    ed.curve = pts.map(() => false);
     ed.closed = !open;
   } else if (mode === 'dirs') {
     const d = a.dirs || [];
@@ -390,6 +503,7 @@ function startTool(mode, hit) {
     if (a.kind === 'run') { $('#penLook').value = 'line'; $('#penWidth').value = '0.8'; }
     if (a.kind === 'fill') $('#penLook').value = 'fill';
   }
+  if (TOOLS[mode] && TOOLS[mode].start) TOOLS[mode].start(hit);
   $('#penOptions').hidden = mode !== 'pen';
   $('#editBar').hidden = false;
   $('#editLayer').removeAttribute('hidden');
@@ -404,9 +518,10 @@ function closestWidth(w) {
 }
 
 function editText() {
+  if (TOOLS[ed.mode]) { $('#editText').textContent = TOOLS[ed.mode].text(); return; }
   const t = {
     ends: 'Drag the green dot to where the needle starts, the red dot to where it stops.',
-    edge: 'Drag a point to move it. Click the outline to add a point. Double-click a point to remove it.',
+    edge: 'Drag a point to move it. Click the outline to add a point. Right-click a point to make it bend (round) or sharp (square). Double-click a point to remove it.',
     dirs: ed.lines.length < 2
       ? 'Drag lines across the part the way the stitches should go: one where they start, more where they turn. Double-click a line to take it away.'
       : (ed.lines.some((l, i) => crossing(i)) ? 'Red lines cross each other. Move or remove one, then press Done.'
@@ -414,7 +529,7 @@ function editText() {
     knife: ed.knife && ed.knife.done ? 'Now click the side to keep. It keeps its stitch look and settings.'
       : 'Drag a straight line across the part.',
     pen: ed.closed ? 'Shape closed. Press Done.'
-      : 'Click to add points. Click the first point to close a shape, or press Done for a line. Backspace takes a point back. A thin line runs, a band is satin, anything wider is filled.',
+      : 'Click for a sharp corner, right-click for a point on a curve (the line bends through it). Use few points. Click the first point to close a shape, or press Done for a line. Backspace takes a point back.',
   };
   $('#editText').textContent = t[ed.mode] || '';
 }
@@ -434,6 +549,7 @@ function drawEdit() {
   svgEl.setAttribute('width', stage.scrollWidth);
   svgEl.setAttribute('height', stage.scrollHeight);
   const P = ([x, y]) => stageXY(x, y);
+  if (TOOLS[ed.mode]) { svgEl.innerHTML = TOOLS[ed.mode].draw(P); return; }
   let h = '';
   const a = ed.hit && ed.hit.area;
   if (a && ed.mode !== 'edge') {
@@ -445,10 +561,10 @@ function drawEdit() {
     if (ed.end) { const [x, y] = P(ed.end); h += `<circle class="dot end" data-k="end" cx="${x}" cy="${y}" r="9"/>`; }
   } else if (ed.mode === 'edge') {
     const pts = ed.pts.map(P);
-    const str = pts.map((p) => p.join(',')).join(' ');
+    const str = curvedPath(ed.pts, ed.curve, ed.closed).map((p) => P(p).join(',')).join(' ');
     h += ed.closed ? `<polygon class="edgeShape" points="${str}"/><polygon class="edgeHit" points="${str}"/>`
       : `<polyline class="edgeShape" points="${str}"/><polyline class="edgeHit" points="${str}"/>`;
-    pts.forEach(([x, y], i) => { h += `<circle class="dot pt" data-i="${i}" cx="${x}" cy="${y}" r="6"/>`; });
+    pts.forEach(([x, y], i) => { h += pointMark(x, y, ed.curve[i], 'pt', 6, `data-i="${i}"`); });
   } else if (ed.mode === 'dirs') {
     const all = ed.knife && !ed.knife.done ? [...ed.lines, [ed.knife.a, ed.knife.b]] : ed.lines;
     all.forEach((l, i) => {
@@ -463,13 +579,14 @@ function drawEdit() {
     const [x1, y1] = P(ed.knife.b);
     h += `<line class="knife" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}"/>`;
   } else if (ed.mode === 'pen') {
-    const pts = ed.pts.map(P);
-    if (ed.hover && !ed.closed && pts.length) pts.push(P(ed.hover));
-    const str = pts.map((p) => p.join(',')).join(' ');
+    const raw = ed.pts.slice();
+    const bend = ed.curve.slice();
+    if (ed.hover && !ed.closed && raw.length) { raw.push(ed.hover); bend.push(false); }
+    const str = curvedPath(raw, bend, ed.closed).map((p) => P(p).join(',')).join(' ');
     h += ed.closed ? `<polygon class="penShape" points="${str}"/>` : `<polyline class="penLine" points="${str}"/>`;
     ed.pts.forEach((p, i) => {
       const [x, y] = P(p);
-      h += `<circle class="dot ${i === 0 ? 'first' : 'pt'}" cx="${x}" cy="${y}" r="${i === 0 ? 7 : 4}"/>`;
+      h += pointMark(x, y, ed.curve[i], i === 0 ? 'first' : 'pt', i === 0 ? 7 : 4.5);
     });
     for (const q of lineEnds()) {
       const [x, y] = P(q);
@@ -510,15 +627,32 @@ function setupEditLayer() {
     e.preventDefault();
     cv.dispatchEvent(new WheelEvent('wheel', e));
   }, { passive: false });
+  layer.addEventListener('contextmenu', (e) => e.preventDefault());   // right-click places a curve point
   layer.addEventListener('pointerdown', (e) => {
-    if (!ed.mode || e.button !== 0) return;
+    const right = e.button === 2;
+    const tool = TOOLS[ed.mode];
+    if (!ed.mode || (e.button !== 0 && !(right && (tool || ed.mode === 'pen' || ed.mode === 'edge')))) return;
     const p = mmAt(e);
     const t = e.target;
+    if (tool) {
+      if (tool.down && tool.down(e, p, t, right)) layer.setPointerCapture(e.pointerId);
+      editText();
+      drawEdit();
+      e.preventDefault();
+      return;
+    }
     if (ed.mode === 'ends' && t.dataset.k) {
       ed.drag = t.dataset.k;
     } else if (ed.mode === 'edge') {
       if (t.dataset.i != null) {
-        ed.drag = Number(t.dataset.i);
+        ed.last = Number(t.dataset.i);
+        if (right) {                               // sharp <-> bending
+          ed.curve[ed.last] = !ed.curve[ed.last];
+          drawEdit();
+          e.preventDefault();
+          return;
+        }
+        ed.drag = ed.last;
       } else if (t.classList.contains('edgeHit')) {
         // add a point on the nearest side
         let bi = 0;
@@ -530,7 +664,9 @@ function setupEditLayer() {
           if (d < bd) { bd = d; bi = i; }
         }
         ed.pts.splice(bi + 1, 0, p);
+        ed.curve.splice(bi + 1, 0, right);
         ed.drag = bi + 1;
+        ed.last = bi + 1;
       } else return;
     } else if (ed.mode === 'dirs') {
       if (t.dataset.l != null) return;
@@ -545,11 +681,12 @@ function setupEditLayer() {
       ed.drag = 'knife';
     } else if (ed.mode === 'pen') {
       if (ed.closed) return;
-      const q = snapPen(p);
+      const q = snapPen(lockAngle(e, p));
       if (ed.pts.length >= 3 && pxDist(q, ed.pts[0]) < SNAP_PX) {
         ed.closed = true;
       } else {
         ed.pts.push(q);
+        ed.curve.push(right || e.shiftKey);
       }
       editText();
       drawEdit();
@@ -561,7 +698,8 @@ function setupEditLayer() {
   layer.addEventListener('pointermove', (e) => {
     if (!ed.mode) return;
     const p = mmAt(e);
-    if (ed.mode === 'pen') { ed.hover = snapPen(p); drawEdit(); return; }
+    if (TOOLS[ed.mode]) { if (TOOLS[ed.mode].move) TOOLS[ed.mode].move(e, p, e.target); drawEdit(); return; }
+    if (ed.mode === 'pen') { ed.hover = snapPen(lockAngle(e, p)); drawEdit(); return; }
     if (ed.drag === -1 || ed.drag == null) return;
     const a = ed.hit && ed.hit.area;
     if (ed.mode === 'ends') {
@@ -574,7 +712,8 @@ function setupEditLayer() {
     }
     drawEdit();
   });
-  layer.addEventListener('pointerup', () => {
+  layer.addEventListener('pointerup', (e) => {
+    if (TOOLS[ed.mode]) { if (TOOLS[ed.mode].up) TOOLS[ed.mode].up(e); editText(); drawEdit(); return; }
     if (ed.mode === 'dirs' && ed.knife && !ed.knife.done) {
       if (pxDist(ed.knife.a, ed.knife.b) >= 12) ed.lines.push([ed.knife.a, ed.knife.b]);
       ed.knife = null;
@@ -599,6 +738,8 @@ function setupEditLayer() {
     const min = ed.closed ? 3 : 2;
     if (ed.pts.length <= min) { toast('A shape needs at least three points.'); return; }
     ed.pts.splice(Number(e.target.dataset.i), 1);
+    ed.curve.splice(Number(e.target.dataset.i), 1);
+    ed.last = -1;
     drawEdit();
   });
   $('#editCancel').addEventListener('click', stopTool);
@@ -618,6 +759,14 @@ function finishKnife(keep) {
 
 function finishTool() {
   const { mode, hit } = ed;
+  if (TOOLS[mode]) {
+    const edits = TOOLS[mode].done();
+    if (edits === false) return;                    // not ready yet (it said why)
+    const label = TOOLS[mode].label;
+    stopTool();
+    if (edits && edits.length) change(label, () => { state.edits = [...state.edits, ...edits]; });
+    return;
+  }
   if (mode === 'knife') { toast(ed.knife ? 'Click the side of the part to keep.' : 'Drag a line across the part first.'); return; }
   let edit = null;
   if (mode === 'ends') {
@@ -625,6 +774,7 @@ function finishTool() {
   } else if (mode === 'edge') {
     edit = ed.closed ? { type: 'reshape', at: hit.at, ring: flat(ed.pts) }
       : { type: 'reshape', at: hit.at, line: flat(ed.pts) };
+    if (ed.curve.some(Boolean)) edit.curves = ed.curve.map(Number);
   } else if (mode === 'dirs') {
     if (ed.lines.some((l, i) => crossing(i))) { toast('Two lines cross. Move or remove one first.'); return; }
     if (ed.lines.length === 1) {
@@ -637,6 +787,7 @@ function finishTool() {
     if (ed.pts.length < 2) { toast('Click at least two points first.'); return; }
     edit = { type: 'draw', points: flat(ed.pts), closed: ed.closed, width: Number($('#penWidth').value),
       look: $('#penLook').value, hex: $('#penColor').value };
+    if (ed.curve.some(Boolean)) edit.curves = ed.curve.map(Number);
     if (ed.replace) edit.replace = ed.replace;
   }
   stopTool();
@@ -695,12 +846,29 @@ function setupShowMore() {
   document.addEventListener('keydown', (e) => {
     if (!ed.mode) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-    if (e.key === 'Escape') { stopTool(); } else if (e.key === 'Enter') { finishTool(); } else if (e.key === 'Backspace' && ed.mode === 'dirs') {
+    if (TOOLS[ed.mode] && TOOLS[ed.mode].key && TOOLS[ed.mode].key(e)) {
+      editText();
+      drawEdit();
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (e.key === 'Escape' && ed.mode === 'pen' && ed.pts.length) {
+      // Esc takes back the points; Esc again leaves the pen (as in Hatch)
+      ed.pts = [];
+      ed.curve = [];
+      ed.closed = false;
+      editText();
+      drawEdit();
+    } else if (e.key === ' ' && ed.mode === 'edge' && ed.last >= 0 && ed.last < ed.pts.length) {
+      ed.curve[ed.last] = !ed.curve[ed.last];       // Space: sharp <-> bending
+      drawEdit();
+    } else if (e.key === 'Escape') { stopTool(); } else if (e.key === 'Enter') { finishTool(); } else if (e.key === 'Backspace' && ed.mode === 'dirs') {
       ed.lines.pop();
       editText();
       drawEdit();
     } else if (e.key === 'Backspace' && ed.mode === 'pen') {
-      if (ed.closed) ed.closed = false; else ed.pts.pop();
+      if (ed.closed) ed.closed = false; else { ed.pts.pop(); ed.curve.pop(); }
       editText();
       drawEdit();
     } else return;

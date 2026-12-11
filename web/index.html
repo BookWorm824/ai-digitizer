@@ -243,6 +243,13 @@
                   <button id="toolKnife" type="button" title="Cut off part of it with a straight line">Knife</button>
                   <button id="toolRedraw" type="button" title="Draw this part again with the pen">Redraw it</button>
                 </div>
+                <span class="cardLabel">Where it sits</span>
+                <div class="moreTools">
+                  <button id="toolMove" type="button" title="Drag this part (or this line of words) to a new place">Move it</button>
+                  <button id="centerX" type="button" title="Centre it left to right on the rest of the design">Centre side to side</button>
+                  <button id="centerY" type="button" title="Centre it top to bottom on the rest of the design">Centre up and down</button>
+                  <button id="toolLineUp" type="button" title="Pick other parts to line up with this one, or to space evenly">Line up with others</button>
+                </div>
               </details>
             </div>
             <div id="editBar" class="turnBar editBar" hidden>
@@ -268,6 +275,24 @@
               <button id="editDone" type="button" class="primary">Done</button>
             </div>
             <svg id="gridLayer" class="turnLayer gridLayer" hidden aria-hidden="true"></svg>
+            <svg id="guideLayer" class="turnLayer guideLayer" hidden aria-hidden="true"></svg>
+            <svg id="pickLayer" class="turnLayer pickLayer" hidden aria-hidden="true"></svg>
+            <div id="pickBar" class="turnBar pickBar" hidden>
+              <span id="pickText"></span>
+              <span class="pickGroup">Line up
+                <button type="button" data-how="left">Left</button>
+                <button type="button" data-how="center">Centre</button>
+                <button type="button" data-how="right">Right</button>
+                <button type="button" data-how="top">Top</button>
+                <button type="button" data-how="middle">Middle</button>
+                <button type="button" data-how="bottom">Bottom</button>
+              </span>
+              <span class="pickGroup">Space evenly
+                <button type="button" data-how="across">Across</button>
+                <button type="button" data-how="down">Down</button>
+              </span>
+              <button id="pickClear" type="button">Cancel</button>
+            </div>
             <svg id="editLayer" class="turnLayer editLayer" hidden aria-hidden="true"></svg>
             <div id="turnBar" class="turnBar" hidden>
               <span>Drag the round handle to turn the stitches. <strong id="turnDeg"></strong>
@@ -507,6 +532,19 @@
     </form>
   </dialog>
 
+  <!-- ───────────── A guide's exact place ───────────── -->
+  <dialog id="guideDlg">
+    <form method="dialog" class="settingsForm">
+      <h2 class="top">Guide</h2>
+      <label><span id="guideWhere">Distance (mm)</span> <input id="guideMm" type="number" step="0.5"></label>
+      <div class="row">
+        <button id="guideOk" class="primary" type="button">Put it there</button>
+        <button id="guideRemove" class="link" type="button">Remove this guide</button>
+        <button class="link" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- ───────────── Repeat the design ───────────── -->
   <dialog id="repeatDlg">
     <form method="dialog" class="settingsForm">
@@ -598,5 +636,6 @@
 
   <script src="app.js"></script>
   <script src="edit-tools.js"></script>
+  <script src="arrange-tools.js"></script>
 </body>
 </html>

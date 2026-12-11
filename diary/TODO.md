@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-10 (late night: Lauren said "Push it"; the five rounds are pushed, 2af26f2)
+Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the list and adding features - use chrome if you need internet")
 
 ## Waiting on Lauren
 - The five rounds are pushed (12-10 late night): run `start.bat` to update, then try, on the
@@ -20,6 +20,15 @@ Last updated: 2026-12-10 (late night: Lauren said "Push it"; the five rounds are
   window itself wasn't tested with a real drag) and do View > Make Actual size exact once.
 
 ## To do
+- [ ] **In progress overnight 12-10 to 12-11** (Lauren: "I'm going to bed for the night - keep
+      going down the list and adding features - use chrome if you need internet"). Order:
+      1. Rest of Step 4 (pen curves, guides, lining up and spacing, single stitches, overlaps
+         under drawn parts).
+      2. Fill reaching under a satin border.
+      3. Step 5.4 lettering power (words on an arc, monogram layouts, smallest size per font).
+      4. Then on down Step 5 as time allows.
+      Each round: training first (Chrome for pages that refuse plain fetching), tests,
+      bench, pictures, diary. Commit locally; do NOT push until Lauren says.
 - [ ] Rest of Step 4: curve drawing with the pen, guides, align and distribute, single-stitch
       editing, remove overlaps for drawn parts.
 - [ ] Fill reaching under a satin border: about 50% of the border's width (more on stretchy

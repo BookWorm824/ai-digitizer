@@ -550,3 +550,28 @@ body.noOrder .orderPanel { display: none; }
 .gridLayer line.major { stroke: rgba(60, 90, 160, .38); }
 #repeatDlg label, #endsDlg label { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 8px 0; }
 #repeatDlg input, #endsDlg input, #repeatDlg select { width: 110px; }
+
+/* ── arranging and fine work (rest of Step 4): curve points, move, line up, guides, single stitches ── */
+.editLayer rect.dot.pt, .editLayer rect.dot.first { rx: 1px; }
+.editLayer .moveShape { fill: rgba(255, 255, 255, .5); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; cursor: move; }
+.guideLayer { pointer-events: none; }
+.guideLayer .guide { stroke: #0d8a8a; stroke-width: 1.2; stroke-dasharray: 8 4; }
+.guideLayer .guideHit { stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.guideLayer .guideHit.x { cursor: ew-resize; }
+.guideLayer .guideHit.y { cursor: ns-resize; }
+.guideLayer .guideText { font-size: 11px; fill: #0d6f6f; paint-order: stroke; stroke: rgba(255, 255, 255, .85); stroke-width: 3px; }
+.pickLayer { pointer-events: none; }
+.pickLayer .pickShape { fill: rgba(31, 111, 209, .12); stroke: #1f6fd1; stroke-width: 2; stroke-dasharray: 5 4; }
+.pickLayer .pickShape.anchor { stroke-dasharray: none; stroke-width: 3; fill: rgba(31, 111, 209, .22); }
+.pickBar { white-space: normal; flex-wrap: wrap; gap: 6px 10px; top: auto; bottom: 10px; left: 10px; transform: none; max-width: calc(100% - 150px); }
+.pickBar #pickText { flex: 1 1 100%; }
+.pickBar button { min-height: 30px; }
+.pickBar .pickGroup { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
+.pickBar button { padding: 4px 9px; font-size: 13px; }
+.pickBar button:disabled { opacity: .45; cursor: not-allowed; }
+.editLayer .needle { fill: #fff; stroke: #2b2433; stroke-width: 1; pointer-events: none; }
+.editLayer .needle.on { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+.editLayer .stitchLine { stroke: #2e9d4f; stroke-width: 2.5; pointer-events: none; }
+.editLayer .stitchLine.warn { stroke: #c98a12; }
+.editLayer .stitchLine.bad { stroke: #d0312d; }
+.editLayer .stitchNew { fill: none; stroke: #1f6fd1; stroke-width: 1.6; pointer-events: none; }
