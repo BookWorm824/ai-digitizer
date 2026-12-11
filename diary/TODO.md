@@ -4,10 +4,10 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the list and adding features - use chrome if you need internet")
+Last updated: 2026-12-11 morning (Lauren: "Push it"; the overnight work is pushed, d3a08c4)
 
 ## Waiting on Lauren
-- **Say "push it"** to send the overnight work (12-11) to GitHub. Then run `start.bat` and
+- The overnight work (12-11) is pushed: run `start.bat` to update, then
   try, on the Stitches step: Add words > Layout (round a circle, monogram); Draw with a
   right-click for a curve point; click a part > Show more > Move it / Line up with others;
   View > Add a guide; Design > Change single stitches; click a filled part > Fabric piece
@@ -34,7 +34,7 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
       into hoopings (5.6). Diagonal return rows (5.8): training done, three trials made no
       clear improvement (even thread left fabric showing), so no change; see diary 12-11
       0821 for what to try next.
-      Commit locally; do NOT push until Lauren says.
+      Pushed 12-11 morning (Lauren: "Push it").
 - [ ] Left from the appliqué round: zigzag (tackle twill) and blanket-stitch edges, fabric
       pieces that overlap each other, a Silhouette (DXF) cut file, the border shifted
       further onto the fabric.
@@ -109,7 +109,7 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
   - [ ] Frosting concave corners on the bakery design; the bakery 'mi' mark.
 
 ## Done
-- [x] **Overnight 12-11, committed locally, NOT pushed** (waiting for Lauren to say push):
+- [x] **Overnight 12-11, pushed 12-11 morning (d3a08c4, Lauren: "Push it"):**
       - Rest of Step 4 (e561c11): curve points in the pen and "Fix an edge", Move it,
         Centre, Line up with others / space evenly, guides, fills trimmed under drawn or
         moved parts, Design > Change single stitches.
