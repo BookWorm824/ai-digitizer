@@ -8,7 +8,13 @@
     "fill_spacing_mm": 0.4,
     "pull_comp_mm": 0.4,
     "underlay_level": "heavy",
-    "min_detail_mm": 1.5
+    "min_detail_mm": 1.5,
+    "knockdown": true,
+    "knockdown_offset_mm": 3.5,
+    "baste_gap_mm": 4.0
   },
-  "stabilizer": "Tearaway, hooped on its own"
+  "stabilizer": "Tearaway, hooped on its own",
+  "notes": [
+    "The first color is a flattening layer. Sew it in thread that matches the fabric, then lay water-soluble topping on before the design."
+  ]
 }

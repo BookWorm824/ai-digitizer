@@ -277,7 +277,7 @@ async def create_job(cleanup_id: str | None = Form(None), version: str = Form("l
                      density: int = Form(0), inside: str = Form("auto"),
                      drop_text_mm: float = Form(0.0), letters: str = Form("auto"),
                      ai_assist: str = Form("auto"), garment: str = Form(""),
-                     edits: str = Form("[]")):
+                     edits: str = Form("[]"), prep: str = Form("{}")):
     """Digitize either a version chosen on the Clean up screen (cleanup_id + version), or a
     picture uploaded directly (file + size + fabric)."""
     if cleanup_id:
@@ -304,6 +304,12 @@ async def create_job(cleanup_id: str | None = Form(None), version: str = Form("l
             edit_list = []
     except ValueError:
         edit_list = []
+    try:
+        prep_opts = json.loads(prep or "{}")
+        if not isinstance(prep_opts, dict):
+            prep_opts = {}
+    except ValueError:
+        prep_opts = {}
     job_id = uuid.uuid4().hex[:12]
     job = {"status": "working", "label": "Getting started…"}
     with _lock:
@@ -324,7 +330,8 @@ async def create_job(cleanup_id: str | None = Form(None), version: str = Form("l
                               fit_w_mm=fit[0], fit_h_mm=fit[1], fabric_id=fabric,
                               max_colors=colors, density=density, hints=hints, inside=inside,
                               edits=edit_list, project=made, progress=say, letters=letters,
-                              ai_assist=assist, garment=garment or None, reuse=True,
+                              ai_assist=assist, garment=garment or None, prep=prep_opts,
+                              reuse=True,
                               files_later=True,
                               overrides={"drop_text_mm": drop_text_mm} if drop_text_mm else None)
         write = result.pop("_write_files")

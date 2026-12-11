@@ -9,7 +9,8 @@
     "pull_comp_mm": 0.18,
     "underlay_level": "light",
     "fill_stitch_mm": 4.0,
-    "min_detail_mm": 1.5
+    "min_detail_mm": 1.5,
+    "no_baste": true
   },
   "stabilizer": "Cutaway, or self-adhesive cutaway",
   "notes": [

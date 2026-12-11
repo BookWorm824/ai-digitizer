@@ -23,6 +23,39 @@
                                                     s x s mm and lines shorter than 2s mm
                                                     (never lettering: the dot of an i stays)
 
+"Show more" (roadmap Step 3):
+  {"type": "settings", "at": [u, v], "spacing": mm, "underlay": "auto|none|center|edge|
+                       edge_zigzag|fill", "pull": mm, "split": mm}
+                                                    a part's own density (row spacing),
+                                                    underlay, pull compensation (per side)
+                                                    and split-satin length; a value left
+                                                    out (or null) stays automatic
+  {"type": "ends",    "at": [u, v], "start": [u, v], "end": [u, v]}
+                                                    where the part starts and ends
+  {"type": "pattern", "at": [u, v], "pattern": "rows" | "contour" | "spiral"}
+  {"type": "stop",    "at": [u, v], "on": bool, "why": "..."}   the machine stops before it
+  {"type": "threadends", "tie": mm, "passes": n, "trim": mm}   ties and trims, whole design
+  {"type": "mirror",  "axis": "x" | "y"}              flip the whole design
+  {"type": "repeat",  "count": n, "gap": mm, "dir": "across" | "down"}   copies in a row
+  {"type": "directions", "at": [u, v], "lines": [u0, v0, u1, v1, ...]}  stitch-direction
+                     lines across a fill; the stitches turn smoothly from one to the next
+                                                    a fill's rows: straight, following the
+                                                    shape (rings), or one spiral
+  {"type": "sew",     "at": [u, v], "when": "first" | "last" | "auto"}
+                                                    sew it first or last of its color
+  {"type": "colororder", "hex": ["#...", ...]}      the order the colors are sewn in
+  {"type": "reshape", "at": [u, v], "ring": [u, v, ...]}   a new outline for the part
+                      (a line: "line": [u, v, ...]) (holes it had stay)
+  {"type": "cut",     "at": [u, v], "line": [u0, v0, u1, v1], "keep": [u, v]}
+                                                    a knife across the part: the piece
+                                                    with `keep` in it stays
+  {"type": "draw",    "points": [u, v, ...], "closed": bool, "width": mm, "hex": "#...",
+                      "look": "auto|fill|satin|line", "replace": [u, v]}
+                                                    a new part drawn with the pen (a closed
+                                                    shape, or a line `width` wide), with
+                                                    safe settings chosen by its width;
+                                                    `replace` removes the part there first
+
 `at` is the click position measured from the middle of the design, as a fraction of the
 design's size, so a change still lands on the same area after the design is resized.
 
@@ -31,9 +64,13 @@ Edits are applied in order to the classified objects, before any stitches are ma
 
 from __future__ import annotations
 
-from shapely.geometry import LineString, Point
+import math
 
-from . import classify, lettering
+import numpy as np
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import split as split_geom, unary_union
+
+from . import classify, lettering, turning
 from .common import hex_of, polygons_of
 
 TEXT_GROUP = 10000          # sewing-order groups for added words, after retyped rows
@@ -44,6 +81,17 @@ TEXT_GROUP = 10000          # sewing-order groups for added words, after retyped
 # (training 12-10: split satin 7-10 mm, fill above).
 SATIN_HAND_MAX_MM = 10.0
 FILL_MIN_WIDTH_MM = 1.5     # narrower than this a fill can't lay rows; it sews as a line
+
+# Limits for a part's own settings (training 12-10 "Step 3 show more": 0.40 mm is normal for
+# 40-weight thread, 0.30 for patches, about 0.60 on light fabric; pull compensation 0-1 mm,
+# more than 0.6 means the stabilizer is wrong; split satin from 7 mm, 5-10 allowed)
+SPACING_MM = (0.30, 0.80)
+PULL_MM = (0.0, 1.0)
+SPLIT_MM = (5.0, 10.0)
+UNDERLAYS = ("auto", "none", "center", "edge", "edge_zigzag", "fill")
+SLIVER_MM = 1.0             # knife pieces thinner than this are dropped
+DRAW_LINE_MAX_MM = 1.5      # a drawn line narrower than this is sewn as a running line
+DRAW_SATIN_BAND_MM = 4.0    # a drawn closed shape this narrow or less is sewn as satin
 
 
 def shape_of(obj: dict):
@@ -155,6 +203,138 @@ def find(objects: list, x: float, y: float):
     return None if best is None else best[1]
 
 
+def _clamp(v, lo_hi):
+    return min(lo_hi[1], max(lo_hi[0], float(v)))
+
+
+def _pts(flat, ref: float) -> list:
+    """[u, v, u, v, ...] fractions of the design size to [(x, y)] in mm."""
+    vals = [float(v) * ref for v in flat]
+    return list(zip(vals[0::2], vals[1::2]))
+
+
+def _keep_state(new: list, old: dict) -> list:
+    """Carry what a part had (its place in the sewing order, its own settings) to the parts
+    that replace it."""
+    for o in new:
+        for k in ("seq", "group", "sew_last", "sew_first", "custom"):
+            if k in old:
+                o[k] = old[k]
+    return new
+
+
+def _no_slivers(geom) -> list:
+    return [p for p in polygons_of(geom)
+            if p.area > 0.5 and not p.buffer(-SLIVER_MM / 2).is_empty]
+
+
+def _as_parts(poly, color: int, rules: dict, prefer: str) -> list:
+    """Objects for a reshaped, cut or drawn area, sewn the way it was (`prefer`) when that
+    still sews well; otherwise as its width allows."""
+    out = []
+    for p in polygons_of(poly):
+        tmp = {"kind": "fill", "color": color, "poly": p, "area_mm2": float(p.area)}
+        if prefer == "satin" and not looks(tmp, rules)["satin"]:
+            sat = _as_satin(tmp, rules)
+            if sat:
+                out += sat
+                continue
+        if classify.typical_width(p) < FILL_MIN_WIDTH_MM:
+            for ring in [p.exterior, *p.interiors]:
+                if ring.length >= 3.0:
+                    out.append({"kind": "run", "color": color, "line": LineString(ring.coords),
+                                "bean": False, "width_mm": 0.4})
+            continue
+        out.append(tmp)
+    return out
+
+
+def satin_along(line: LineString, width: float, color: int) -> list:
+    """Satin columns of a set width along a drawn line, split at sharp corners (a column
+    turning a corner fans and bunches)."""
+    n = max(4, int(math.ceil(line.length / classify.SATIN_STEP_MM)))
+    center = np.array([line.interpolate(line.length * k / n).coords[0] for k in range(n + 1)])
+    half = np.full(len(center), width / 2.0)
+    out = []
+    for a, b in classify._split_at_corners(center, width / 2.0):
+        c, h = center[a:b], half[a:b]
+        if len(c) < 4:
+            continue
+        left, right = classify.column_rails(c, h)
+        outline = classify.column_outline(c, h, left, right)
+        out.append({"kind": "satin", "color": color, "center": c, "half": h, "left": left,
+                    "right": right, "outline": outline, "width_mm": float(width),
+                    "area_mm2": float(outline.area)})
+    return out
+
+
+def drawn(e: dict, ref: float, color: int, rules: dict) -> tuple[list, str | None]:
+    """The objects for a part drawn with the pen, and a note if it couldn't be drawn. Loops
+    and "fish tails" from a shaky hand are cleaned away (Design Doodler does the same); the
+    width decides the stitch: a thin line runs, a band is satin, anything wider is filled."""
+    pts = _pts(e["points"], ref)
+    look = e.get("look") or "auto"
+    if e.get("closed"):
+        if len(pts) < 3:
+            return [], "Draw at least three points to make a shape."
+        poly = Polygon(pts).buffer(0).buffer(0.3).buffer(-0.3)
+        if poly.is_empty or poly.area < 2.0:
+            return [], "That shape is too small to sew."
+        if look == "line":
+            return [{"kind": "run", "color": color, "line": LineString(p.exterior.coords),
+                     "bean": True, "width_mm": 0.8} for p in polygons_of(poly)], None
+        # a drawn shape is filled; a narrow band (a stroke drawn round) is satin
+        prefer = "satin" if look == "satin" or (
+            look == "auto" and classify.typical_width(poly) <= DRAW_SATIN_BAND_MM) else "fill"
+        return _as_parts(poly, color, rules, prefer), None
+    if len(pts) < 2:
+        return [], "Draw a line of at least two points."
+    line = LineString(pts).simplify(0.1)
+    if line.length < 2.0:
+        return [], "That line is too short to sew."
+    width = _clamp(e.get("width", 0.8), (0.3, 30.0))
+    if look == "line" or (look == "auto" and width < DRAW_LINE_MAX_MM):
+        return [{"kind": "run", "color": color, "line": line, "bean": width >= 0.8,
+                 "width_mm": min(width, 1.0)}], None
+    if look == "fill" or width > SATIN_HAND_MAX_MM:
+        band = line.buffer(width / 2.0, cap_style=2, join_style=1)
+        return _as_parts(band, color, rules, "fill"), None
+    return satin_along(line, max(width, rules.get("satin_min_mm", 1.6)), color), None
+
+
+def _settings(e: dict) -> dict:
+    """A part's own settings from a "settings" edit, within the safe limits."""
+    c = {}
+    if e.get("spacing") is not None:
+        c["spacing"] = _clamp(e["spacing"], SPACING_MM)
+    if e.get("pull") is not None:
+        c["pull"] = _clamp(e["pull"], PULL_MM)
+    if e.get("split") is not None:
+        c["split"] = _clamp(e["split"], SPLIT_MM)
+    if e.get("underlay") in UNDERLAYS and e.get("underlay") != "auto":
+        c["underlay"] = e["underlay"]
+    return c
+
+
+def _cut(shape, line: LineString, keep: Point):
+    """The piece of a shape on `keep`'s side of a knife line (drawn across it, extended so it
+    crosses the whole shape)."""
+    (x0, y0), (x1, y1) = line.coords[0], line.coords[-1]
+    d = math.hypot(x1 - x0, y1 - y0)
+    if d < 1e-6:
+        return None
+    big = 4 * max(shape.bounds[2] - shape.bounds[0], shape.bounds[3] - shape.bounds[1], d)
+    ux, uy = (x1 - x0) / d, (y1 - y0) / d
+    knife = LineString([(x0 - ux * big, y0 - uy * big), (x1 + ux * big, y1 + uy * big)])
+    pieces = [g for g in split_geom(shape, knife).geoms if g.area > 0]
+    if len(pieces) < 2:
+        return None
+    side = lambda g: (ux * (g.representative_point().y - y0) - uy * (g.representative_point().x - x0)) > 0  # noqa: E731
+    mine = (ux * (keep.y - y0) - uy * (keep.x - x0)) > 0
+    kept = [g for g in pieces if side(g) == mine]
+    return unary_union(kept) if kept else None
+
+
 def _color_index(palette: list, order: list, rgb: tuple, after: int) -> int:
     """Index of rgb in the palette, adding it (sewn right after color `after`) if new."""
     for i, c in enumerate(palette):
@@ -186,10 +366,32 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
     rows = {r["row"]: dict(r) for r in classified.get("rows", [])}
     rules = rules or {}
     applied = 0
+    fixed_order = bool(classified.get("order_fixed"))
+    auto_order = classified.get("auto_order")
     notes = []                  # edits that couldn't be done, and why, for the screens
+    over = dict(classified.get("rules_over") or {})   # design-wide numbers the user set
     for n_edit, e in enumerate(edits or []):
         try:
             kind = e["type"]
+            if kind == "threadends":
+                # ties and trims for the whole design (training 12-10 Step 4: ties 0.5-1.5
+                # mm, never over 2; up to 3 passes; hops this long or longer are trimmed)
+                for key, field, lo, hi in (("tie_mm", "tie", 0.5, 1.5), ("tie_passes", "passes", 1, 3),
+                                           ("trim_jump_mm", "trim", 1.0, 10.0)):
+                    if e.get(field) is None:
+                        over.pop(key, None)
+                    else:
+                        v = _clamp(e[field], (lo, hi))
+                        over[key] = int(round(v)) if key == "tie_passes" else v
+                applied += 1
+                continue
+            if kind in ("mirror", "repeat"):
+                done = _whole(objects, rows, e)
+                if done is None:
+                    continue
+                objects, rows = done
+                applied += 1
+                continue
             if kind == "text":
                 text = _clean_text(e.get("text"))
                 size = float(e["size"]) * ref
@@ -231,10 +433,189 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
                     palette[i] = dst
                 applied += 1
                 continue
+            if kind == "colororder":
+                want = [_rgb(h) for h in e.get("hex") or []]
+                rank = {}
+                for i, rgb in enumerate(want):
+                    for j, c in enumerate(palette):
+                        if tuple(c) == tuple(rgb) and j not in rank:
+                            rank[j] = i
+                if not rank:
+                    continue
+                if auto_order is None:
+                    auto_order = list(order)
+                order = sorted(order, key=lambda c: (rank.get(c, len(want)), order.index(c)))
+                fixed_order = True
+                applied += 1
+                continue
+            if kind == "draw":
+                if e.get("replace") is not None:
+                    r = find(objects, e["replace"][0] * ref, e["replace"][1] * ref)
+                    old = objects[r] if r is not None else None
+                else:
+                    old = None
+                hexc = e.get("hex")
+                color = (_color_index(palette, order, _rgb(hexc), order[-1] if order else -1)
+                         if hexc else (old["color"] if old else (order[-1] if order else 0)))
+                if color not in order:
+                    order.append(color)
+                new, note = drawn(e, ref, color, rules)
+                if not new:
+                    notes.append({"index": n_edit, "text": note or "That couldn't be sewn."})
+                    continue
+                if old is not None:
+                    objects.remove(old)
+                    _keep_state(new, {k: v for k, v in old.items() if k in ("custom",)})
+                for o in new:
+                    o["drawn"] = True
+                objects.extend(new)
+                applied += 1
+                continue
             n = find(objects, e["at"][0] * ref, e["at"][1] * ref)
             if n is None:
                 continue
             obj = objects[n]
+            if kind == "settings":
+                c = _settings(e)
+                o2 = dict(obj)
+                if c:
+                    o2["custom"] = c
+                else:
+                    o2.pop("custom", None)
+                objects[n] = o2
+                applied += 1
+                continue
+            if kind == "stop":
+                # the machine stops before this part (to add appliqué fabric, a patch, a
+                # change of hoop, or just to check); training 12-10: a stop's reason goes
+                # on the worksheet
+                o2 = dict(obj)
+                if e.get("on", True):
+                    o2["stop"] = str(e.get("why") or "").strip()[:60] or True
+                else:
+                    o2.pop("stop", None)
+                objects[n] = o2
+                applied += 1
+                continue
+            if kind == "directions":
+                # several stitch-direction lines in one fill (Step 4); none: back to one
+                if obj["kind"] != "fill" or obj.get("texture"):
+                    notes.append({"index": n_edit, "text": "Direction lines are for filled areas."})
+                    continue
+                flat = _pts(e.get("lines") or [], ref)
+                pairs = [(flat[i], flat[i + 1]) for i in range(0, len(flat) - 1, 2)]
+                o2 = dict(obj)
+                o2.pop("dirs", None)
+                if not pairs:
+                    objects[n] = o2
+                    applied += 1
+                    continue
+                if turning.lines_cross(pairs):
+                    notes.append({"index": n_edit, "text": "Two direction lines cross. Draw them so they don't touch."})
+                    continue
+                first = pairs[0]
+                deg = math.degrees(math.atan2(first[1][1] - first[0][1], first[1][0] - first[0][0])) % 180.0
+                o2["angle"] = deg
+                o2.pop("pattern", None)
+                if len(pairs) > 1:
+                    if turning.frame_across(shape_of(obj), pairs) is None:
+                        notes.append({"index": n_edit, "text": "The stitches can't turn that sharply here, so they all go the way of the first line."})
+                    else:
+                        o2["dirs"] = pairs
+                objects[n] = o2
+                applied += 1
+                continue
+            if kind == "pattern":
+                from .contour import why_not
+                want = e.get("pattern")
+                if obj["kind"] != "fill" or want not in ("rows", "contour", "spiral"):
+                    continue
+                reason = why_not(obj, want)
+                if reason:
+                    notes.append({"index": n_edit, "text": reason})
+                    continue
+                o2 = dict(obj)
+                if want == "rows":
+                    o2.pop("pattern", None)
+                else:
+                    o2["pattern"] = want
+                objects[n] = o2
+                applied += 1
+                continue
+            if kind == "ends":
+                o2 = dict(obj)
+                for key, name in (("start", "entry"), ("end", "exit")):
+                    if e.get(key) is not None:
+                        o2[name] = (float(e[key][0]) * ref, float(e[key][1]) * ref)
+                    else:
+                        o2.pop(name, None)
+                objects[n] = o2
+                applied += 1
+                continue
+            if kind == "sew":
+                o2 = dict(obj)
+                o2.pop("sew_first", None)
+                if e.get("when") == "first":
+                    o2["sew_first"] = True
+                    o2.pop("sew_last", None)
+                elif e.get("when") == "last":
+                    o2["sew_last"] = True
+                elif e.get("when") == "auto":
+                    o2.pop("sew_last", None)
+                objects[n] = o2
+                applied += 1
+                continue
+            if kind == "reshape":
+                if obj["kind"] == "run":
+                    pts = _pts(e.get("line") or [], ref)
+                    if len(pts) < 2:
+                        continue
+                    objects[n] = dict(obj, line=LineString(pts))
+                    applied += 1
+                    continue
+                pts = _pts(e.get("ring") or [], ref)
+                if len(pts) < 3:
+                    continue
+                old = shape_of(obj)
+                holes = unary_union([Polygon(r) for p in polygons_of(old) for r in p.interiors]) \
+                    if any(p.interiors for p in polygons_of(old)) else None
+                poly = Polygon(pts).buffer(0)
+                if holes is not None:
+                    poly = poly.difference(holes)
+                if poly.is_empty or poly.area < 1.0:
+                    notes.append({"index": n_edit, "text": "That outline is too small to sew."})
+                    continue
+                objects[n:n + 1] = _keep_state(_as_parts(poly, obj["color"], rules, look_of(obj)), obj)
+                applied += 1
+                continue
+            if kind == "cut":
+                (x0, y0), (x1, y1) = _pts(e["line"], ref)[:2]
+                keep = Point(float(e["keep"][0]) * ref, float(e["keep"][1]) * ref)
+                knife = LineString([(x0, y0), (x1, y1)])
+                if obj["kind"] == "run":
+                    line = obj["line"]
+                    hit = line.intersection(knife)
+                    if hit.is_empty:
+                        notes.append({"index": n_edit, "text": "The knife has to cross the part."})
+                        continue
+                    pieces = [g for g in split_geom(line, knife).geoms if g.length >= 1.0]
+                    if len(pieces) < 2:
+                        continue
+                    best = min(pieces, key=lambda g: g.distance(keep))
+                    objects[n] = dict(obj, line=best)
+                    applied += 1
+                    continue
+                kept = _cut(shape_of(obj), knife, keep)
+                if kept is None:
+                    notes.append({"index": n_edit, "text": "The knife has to cross the part from one side to the other."})
+                    continue
+                kept = unary_union(_no_slivers(kept))
+                if kept.is_empty:
+                    notes.append({"index": n_edit, "text": "Nothing big enough to sew would be left."})
+                    continue
+                objects[n:n + 1] = _keep_state(_as_parts(kept, obj["color"], rules, look_of(obj)), obj)
+                applied += 1
+                continue
             if kind == "retype":
                 row = obj.get("text_row")
                 if row is None or row not in rows:
@@ -282,7 +663,9 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
                 if obj["kind"] != "fill":
                     notes.append({"index": n_edit, "text": "Only filled areas can be turned. Satin follows its own shape."})
                     continue
-                objects[n] = dict(obj, angle=float(e["deg"]) % 180.0)
+                o2 = dict(obj, angle=float(e["deg"]) % 180.0)
+                o2.pop("dirs", None)          # one direction again
+                objects[n] = o2
                 applied += 1
                 continue
             if kind == "delete":
@@ -307,11 +690,122 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
             continue                            # a malformed edit is skipped, never fatal
     used = {o["color"] for o in objects}
     return (dict(classified, objects=objects, order=[c for c in order if c in used],
-                 rows=list(rows.values()), edit_notes=notes),
+                 rows=list(rows.values()), edit_notes=notes, order_fixed=fixed_order,
+                 auto_order=auto_order, rules_over=over),
             palette, applied)
 
 
-def areas(objects: list, palette: list, rows: list | None = None, rules: dict | None = None) -> list:
+REPEAT_MAX = 12            # copies in one repeat
+MIRROR_KEYS = ("entry", "exit")
+
+
+def _moved(o: dict, fn) -> dict:
+    """A part with every position in it passed through fn (an (N, 2) array -> (N, 2) array):
+    its shapes, rails, routes, start and end points and direction lines."""
+    from shapely import transform as shp_transform
+
+    def geom(g):
+        return shp_transform(g, lambda xy: fn(np.asarray(xy, float)))
+
+    def pts(seq):
+        return [tuple(p) for p in fn(np.asarray(seq, float).reshape(-1, 2))]
+
+    out = {}
+    for k, v in o.items():
+        if hasattr(v, "geom_type"):
+            out[k] = geom(v)
+        elif isinstance(v, np.ndarray) and v.ndim == 2 and v.shape[1] == 2:
+            out[k] = fn(v.astype(float))
+        elif k in MIRROR_KEYS and v is not None:
+            out[k] = pts([v])[0]
+        elif k == "dirs" and v:
+            out[k] = [tuple(pts([a, b])) for a, b in v]
+        elif k == "route" and v:
+            out[k] = [pts(seg) for seg in v]
+        elif k == "glyphs" and v:
+            out[k] = [geom(g) for g in v]
+        else:
+            out[k] = v
+    return out
+
+
+def _whole(objects: list, rows: dict, e: dict):
+    """Mirror the whole design, or repeat it in a row (training 12-10 Step 4: copies keep the
+    color order, so no extra color changes). Returns (objects, rows) or None."""
+    shapes = [shape_of(o) for o in objects]
+    shapes = [g for g in shapes if g is not None and not g.is_empty]
+    if not shapes:
+        return None
+    minx, miny, maxx, maxy = unary_union(shapes).bounds
+    if e["type"] == "mirror":
+        axis = e.get("axis", "x")
+        if axis not in ("x", "y"):
+            return None
+        cx, cy = (minx + maxx) / 2, (miny + maxy) / 2
+
+        def flip(a):
+            a = np.array(a, float)
+            if axis == "x":
+                a[:, 0] = 2 * cx - a[:, 0]
+            else:
+                a[:, 1] = 2 * cy - a[:, 1]
+            return a
+        return ([_moved(o, flip) for o in objects],
+                {k: _moved(r, flip) for k, r in rows.items()})
+    count = int(e.get("count", 2))
+    gap = _clamp(e.get("gap", 5.0), (0.0, 100.0))
+    if not 2 <= count <= REPEAT_MAX:
+        return None
+    down = e.get("dir") == "down"
+    step = (maxy - miny if down else maxx - minx) + gap
+    out, new_rows = list(objects), dict(rows)
+    next_row = max([k for k in rows if isinstance(k, int)] + [o.get("text_row") or 0 for o in objects] + [0]) + 1
+    for i in range(1, count):
+        dx, dy = (0.0, step * i) if down else (step * i, 0.0)
+
+        def shift(a, dx=dx, dy=dy):
+            return np.asarray(a, float) + [dx, dy]
+        renum = {}
+        for o in objects:
+            c = _moved(o, shift)
+            for key in ("entry", "exit"):
+                c.pop(key, None)                # the copy chooses its own start and end
+            r = o.get("text_row")
+            if r is not None:
+                if r not in renum:
+                    renum[r] = next_row
+                    next_row += 1
+                    if r in rows:
+                        new_rows[renum[r]] = dict(_moved(rows[r], shift), row=renum[r])
+                c["text_row"] = renum[r]
+            out.append(c)
+    return out, new_rows
+
+
+def own_values(o: dict, rules: dict) -> dict:
+    """The settings a part is sewn with now (its own, or the automatic ones), for "Show more"."""
+    from .stitch import satin_spacing
+    c = o.get("custom") or {}
+    v = {"custom": bool(c), "underlay": c.get("underlay", "auto")}
+    w = width_of(o)
+    if o["kind"] == "satin":
+        v["spacing"] = c.get("spacing", round(satin_spacing(o.get("spacing_width") or w, rules)
+                                               * o.get("spacing_scale", 1.0), 2))
+        base = min(0.5, rules.get("pull_comp_mm", 0.35) + 0.05 * w) * min(1.0, w / 2.5)
+        v["pull"] = c.get("pull", round(base * o.get("comp_scale", 1.0), 2))
+        v["split"] = c.get("split", rules.get("satin_max_mm", 7.0))
+    elif o["kind"] == "fill" and not o.get("texture"):
+        auto = rules.get("contour_spacing_mm", 0.45) if o.get("pattern") else \
+            rules.get("fill_spacing_mm", 0.4) * o.get("spacing_scale", 1.0)
+        v["spacing"] = c.get("spacing", round(auto, 2))
+        v["pull"] = c.get("pull", rules.get("pull_comp_mm", 0.35))
+    else:
+        return {}
+    return v
+
+
+def areas(objects: list, palette: list, rows: list | None = None, rules: dict | None = None,
+          ends: dict | None = None) -> list:
     """What the preview needs to know which area a click lands on: one outline per object.
     Lettering says so, with its words when they are known, so it can be retyped. Each area
     also says how it is sewn now, which other ways are offered (or why not), and the
@@ -320,7 +814,7 @@ def areas(objects: list, palette: list, rows: list | None = None, rules: dict | 
     rules = rules or {}
     words = {r["row"]: r.get("text") for r in rows or []}
     out = []
-    for o in objects:
+    for i, o in enumerate(objects):
         polys = polygons_of(shape_of(o))
         if not polys:
             continue
@@ -330,9 +824,29 @@ def areas(objects: list, palette: list, rows: list | None = None, rules: dict | 
              "area": round(float(p.area), 1), "ring": ring,
              "look": look_of(o), "width": round(width_of(o), 1), "looks": looks(o, rules),
              "size": round(size_of(o), 2)}
+        a["i"] = i
         if o.get("seq") is not None and o.get("text_row") is None:
             a["letters"] = True             # added words: never a "tiny piece"
+        own = own_values(o, rules)
+        if own:
+            a["own"] = own
+        if ends and i in ends:
+            a["start"], a["end"] = ends[i]
+            a["pinned"] = bool(o.get("entry") or o.get("exit"))
+        if o.get("stop"):
+            a["stop"] = o["stop"] if isinstance(o["stop"], str) else ""
+        if o.get("sew_first"):
+            a["sew"] = "first"
+        elif o.get("sew_last"):
+            a["sew"] = "last"
+        if o["kind"] == "run":
+            a["line"] = [round(v, 2) for xy in o["line"].coords for v in xy]
         if o["kind"] == "fill" and not o.get("texture"):
+            from .contour import why_not
+            a["pattern"] = o.get("pattern") or "rows"
+            a["patterns"] = {k: why_not(o, k) for k in ("rows", "contour", "spiral")}
+            if o.get("dirs"):
+                a["dirs"] = [round(v, 2) for ab in o["dirs"] for xy in ab for v in xy]
             if o.get("angle") is not None:
                 a["angle"] = round(float(o["angle"]) % 180.0, 1)
             else:

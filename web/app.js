@@ -95,6 +95,7 @@ const state = {
   sizeIn: null,             // widest side chosen on the Stitches screen (null = screen 1's)
   density: 0,               // softer (-2) .. denser (+2)
   inside: 'auto',           // blank areas inside the design: auto | sew | open
+  prep: { flatten: 'auto', raise_letters: false, flatten_shape: 'outline', baste: 'off' },   // holding the fabric down: flattening layer, basting
   dropTextMm: 0,            // text shorter than this is left out (a one-click fix)
   letters: 'auto',          // words: auto | retype (embroidery lettering) | trace
   aiAssist: 'auto',         // ChatGPT plans the stitches: auto | on | off
@@ -393,6 +394,7 @@ async function startCleanup() {
   state.sizeIn = null;                 // a new clean-up starts from screen 1's size again
   state.density = 0;
   state.inside = 'auto';
+  state.prep = { flatten: 'auto', raise_letters: false, flatten_shape: 'outline', baste: 'off' };
   state.dropTextMm = 0;
   state.letters = 'auto';
   state.edits = [];
@@ -595,6 +597,7 @@ async function startJob(force) {
   form.append('colors', String(state.colors));
   form.append('density', String(state.density));
   form.append('inside', state.inside);
+  form.append('prep', JSON.stringify(state.prep));
   form.append('garment', state.garment);
   form.append('drop_text_mm', String(state.dropTextMm));
   form.append('letters', state.letters);
@@ -678,6 +681,7 @@ function showResult() {
   renderDensityHint(r.density);
   $('#insideRow').hidden = !r.inside.present;
   $('#insideBox').checked = r.inside.sewn;
+  renderPrep(r);
   dropFailedEdits(r);
   renderDelta(r);
   $('#tinyPanel').hidden = true;
@@ -708,7 +712,7 @@ function applyFix(set, label = 'The fix') {
 // you like (the last 50). Each step remembers the choices from before it, and the stitches
 // are made again from those choices (quick, because the prepared design is kept).
 const HISTORY_MAX = 50;
-const HISTORY_KEYS = ['colors', 'sizeIn', 'density', 'inside', 'dropTextMm', 'letters', 'aiAssist', 'edits'];
+const HISTORY_KEYS = ['colors', 'sizeIn', 'density', 'inside', 'prep', 'dropTextMm', 'letters', 'aiAssist', 'edits'];
 const copy = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 function snapshot(label) {
@@ -1296,7 +1300,10 @@ function renderOrder() {
     const chip = el('span', 'chip');
     chip.style.background = c.hex;
     if (!c.label) n += 1;
-    const name = el('span', 'name', c.label || threadName(c) || `Color ${n}`);
+    // (a stop the user asked for: same thread, the machine stops first)
+    const why = c.stop && c.label.includes(': ') ? ` (${c.label.split(': ').slice(1).join(': ')})` : '';
+    const name = el('span', 'name', c.stop ? `Stop${why}, then ${threadName(c) || 'the same thread'}`
+      : (c.label || threadName(c) || `Color ${n}`));
     const cuts = Math.max(0, (r.blocks[i] ? r.blocks[i].segments.length : 1) - 1);
     const more = el('small', '', `${c.stitches.toLocaleString()} stitches` +
       (cuts ? ` · ${cuts} cut${cuts === 1 ? '' : 's'}` : ''));
@@ -1499,6 +1506,32 @@ function renderThreadChips() {
   }
 }
 
+// ───────────────────────── holding the fabric down ─────────────────────────
+// A flattening layer for pile (towels, minky, fleece), letters left raised in it, and a
+// basting line round the design. Automatic follows the fabric chosen on screen 1.
+function renderPrep(r) {
+  const p = r.prep || {};
+  $('#flatSel').value = state.prep.flatten;
+  $('#flatSel').options[0].textContent = p.fabric_flattens ? 'Automatic (on for this fabric)' : 'Automatic (off for this fabric)';
+  $('#raiseRow').hidden = !p.flatten;
+  $('#raiseBox').checked = !!state.prep.raise_letters;
+  $('#flatShape').value = state.prep.flatten_shape || 'outline';
+  $('#flatShapeRow').hidden = !p.flatten;
+  $('#basteSel').value = state.prep.baste;
+  $('#basteSel').disabled = !p.can_baste;
+  $('#prepHint').textContent = !p.can_baste ? 'No basting on this fabric: the needle holes would stay. Use tape or spray adhesive.'
+    : p.flatten ? 'The flattening layer is sewn first, in thread that matches the fabric.'
+      : state.prep.baste !== 'off' ? 'The basting line is sewn first. Snip it every few stitches and pull it out when done.' : '';
+}
+
+function setupPrep() {
+  const set = (label, key, value) => change(label, () => { state.prep = { ...state.prep, [key]: value }; });
+  $('#flatSel').addEventListener('change', (e) => set('Flattening layer', 'flatten', e.target.value));
+  $('#raiseBox').addEventListener('change', (e) => set('Letters raised', 'raise_letters', e.target.checked));
+  $('#flatShape').addEventListener('change', (e) => set('Flattening shape', 'flatten_shape', e.target.value));
+  $('#basteSel').addEventListener('change', (e) => set('Basting line', 'baste', e.target.value));
+}
+
 function threadName(c) {
   const t = c.threads && c.threads[state.brand];
   if (!t) return '';
@@ -1585,6 +1618,7 @@ function setupScreen3() {
   $('#smaller').addEventListener('click', () => applyFix({ size_in: quarter(sizeOf() - 0.25) }, 'Smaller'));
   $('#bigger').addEventListener('click', () => applyFix({ size_in: quarter(sizeOf() + 0.25) }, 'Bigger'));
   $('#density').addEventListener('change', (e) => applyFix({ density: Number(e.target.value) }, 'Softer or denser'));
+  setupPrep();
   $('#insideBox').addEventListener('change', (e) => {
     const on = e.target.checked;
     change('Blank areas inside', () => { state.inside = on ? 'sew' : 'open'; });
@@ -2142,7 +2176,7 @@ async function saveProject() {
   form.append('job_id', state.jobId);
   form.append('settings_json', JSON.stringify({
     version: state.version, colors: state.colors, sizeIn: state.sizeIn, density: state.density,
-    inside: state.inside, edits: state.edits, garment: state.garment, letters: state.letters,
+    inside: state.inside, prep: state.prep, edits: state.edits, garment: state.garment, letters: state.letters,
     aiAssist: state.aiAssist, dropTextMm: state.dropTextMm,
     past: state.past.slice(-30), future: state.future.slice(-30),     // undo works after reopening
   }));
@@ -2229,6 +2263,7 @@ async function openProject(id) {
     state.sizeIn = st.sizeIn || null;
     state.density = st.density || 0;
     state.inside = st.inside || 'auto';
+    state.prep = st.prep && typeof st.prep === 'object' ? st.prep : { flatten: 'auto', raise_letters: false, flatten_shape: 'outline', baste: 'off' };
     state.edits = Array.isArray(st.edits) ? st.edits : [];
     state.letters = st.letters || 'auto';
     state.aiAssist = st.aiAssist || 'auto';

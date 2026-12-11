@@ -84,13 +84,57 @@ def _owned_threads() -> dict:
         return {}
 
 
+COLOR_WORDS = [((0, 0, 0), "black"), ((255, 255, 255), "white"), ((128, 128, 128), "grey"),
+               ((200, 30, 40), "red"), ((230, 120, 30), "orange"), ((240, 200, 40), "yellow"),
+               ((40, 150, 60), "green"), ((30, 70, 160), "blue"), ((110, 50, 150), "purple"),
+               ((230, 120, 170), "pink"), ((120, 75, 40), "brown"), ((200, 170, 120), "tan"),
+               ((120, 20, 40), "maroon"), ((20, 30, 70), "navy"), ((0, 140, 140), "teal")]
+
+
+def color_word(rgb) -> str:
+    import numpy as np
+    """A plain name for a thread color ("the red"), for messages."""
+    from .. import threads
+    lab = threads._lab(np.array([rgb], float))[0]
+    best = min(COLOR_WORDS, key=lambda cw: float(np.linalg.norm(threads._lab(np.array([cw[0]], float))[0] - lab)))
+    return best[1]
+
+
+BURIED_MM2 = 4.0        # a color hidden under later ones by more than this is pointed out
+
+
+def buried_colors(classified: dict, palette: list, rules: dict) -> list[str]:
+    """With the user's own color order: which colors are now sewn under a color that covers
+    them (beyond the usual small overlap), so part of them won't show."""
+    shapes = {}
+    for o in classified["objects"]:
+        if o["kind"] in ("fill", "satin") and not o.get("texture"):
+            shapes.setdefault(o["color"], []).append(edits_stage.shape_of(o))
+    order = [c for c in classified["order"] if c in shapes]
+    auto = classified.get("auto_order") or order
+    was = {c: k for k, c in enumerate(auto)}
+    out = []
+    for i, c in enumerate(order):
+        mine = unary_union(shapes[c])
+        for d in order[i + 1:]:
+            if was.get(d, 1e9) > was.get(c, -1):
+                continue                # in its usual order: sewing over it is meant
+            over = mine.intersection(unary_union(shapes[d]).buffer(-rules.get("overlap_mm", 0.5) - 0.3))
+            if over.area > BURIED_MM2:
+                a, b = color_word(palette[c]), color_word(palette[d])
+                out.append(f"With this color order, the {a} is sewn before the {b} on top of it, "
+                           f"so about {over.area:.0f} mm² of the {a} will be hidden.")
+                break
+    return out
+
+
 def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                  fit_w_mm: float = 88.9, fit_h_mm: float = 88.9, fabric_id: str = "tshirt",
                  max_colors: int | None = None, overrides: dict | None = None,
                  density: int = 0, hints: dict | None = None, inside: str = "auto",
                  edits: list | None = None, project: dict | None = None,
                  letters: str = "auto", ai_assist: bool = False, ai_review: bool = True,
-                 garment: str | None = None,
+                 garment: str | None = None, prep: dict | None = None,
                  progress: Callable[[str], None] | None = None, debug: bool = True,
                  reuse: bool = False, files_later: bool = False) -> dict:
     """Run every stage and return a JSON-able summary. Files land in out_dir.
@@ -124,6 +168,15 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
             rules["garment_rgb"] = (v >> 16 & 255, v >> 8 & 255, v & 255)
         except ValueError:
             pass
+
+    # Holding the fabric down: flattening (knockdown) changes how lines are planned, so it is
+    # part of the picture work; basting and raised letters only change the stitches.
+    prep = prep or {}
+    flat = prep.get("flatten", "auto")
+    if flat in ("off", "light", "deep"):
+        rules["knockdown"] = flat != "off"
+        if flat == "deep":
+            rules["knockdown_layers"] = 2
 
     def say(stage):
         if progress:
@@ -200,6 +253,12 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         ref = max(bx1 - bx0, by1 - by0)         # what click positions are fractions of
         cleaned_inside = cleaned["inside"]
 
+    late = {"baste": prep.get("baste") if prep.get("baste") in ("outline", "box") else "off",
+            "knockdown_raise_letters": bool(prep.get("raise_letters")),
+            "knockdown_shape": prep.get("flatten_shape")
+            if prep.get("flatten_shape") in ("outline", "box", "oval") else "outline"}
+    rules.update(late)
+
     def build(classified):
         palette, applied = list(palette0), 0
         if edits:                           # the user's own changes, made on the preview
@@ -207,12 +266,14 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
             if not classified["objects"]:
                 raise PipelineError("There is nothing left to stitch. Undo your last change.")
         say("stitch")
-        stitched = stitch.run(classified, rules, debug_dir)
+        r = dict(rules, **(classified.get("rules_over") or {}))   # the user's own ties and trims
+        stitched = stitch.run(classified, r, debug_dir)
         if not stitched["objects"]:
             raise PipelineError(
                 "Everything in this picture is too small to stitch at this size. Try a bigger size.")
         say("sequence")
-        plan = sequence.run(stitched, palette, rules, classified["order"], debug_dir)
+        plan = sequence.run(stitched, palette, r, classified["order"], debug_dir,
+                            fixed=bool(classified.get("order_fixed")))
         return classified, palette, applied, stitched, plan
 
     base = classified                       # the design before the user's own changes
@@ -248,10 +309,27 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         decoration = unary_union([o["shape"] for o in stitched["objects"] if o.get("shape") is not None])
         plan, made = ith.build(plan, decoration, project, rules)
     say("validate")
+    if prep.get("baste") in ("outline", "box") and rules.get("no_baste"):
+        prep_note = (f"No basting line on {fabric['name'].lower()}: the needle holes would stay "
+                     "in it. Hold it with tape or spray adhesive instead.")
+    else:
+        prep_note = None
     check = validate.run(plan, stitched, classified, fabric, config.hoops(), rules,
                          dict(hints or {}, density=density), debug_dir)
     say("export")
     preview_path = str(out_dir / f"{name}_preview.png")
+    notes = [prep_note] if prep_note else []
+    if classified.get("order_fixed"):
+        notes += buried_colors(classified, palette, rules)
+    for text in notes:
+        check["messages"].append({"level": "yellow", "text": text, "fixes": []})
+        if check["status"] == "green":
+            check["status"] = "yellow"
+    for c in dict.fromkeys(plan.get("stops_at_change") or []):
+        # (a note, not a warning: the design is no worse for it)
+        check["messages"].append({"level": "note", "fixes": [], "text":
+                                  f"The machine stops for the {color_word(palette[c])} thread there "
+                                  "anyway, so that stop needs nothing extra."})
     if made:
         for text in made["problems"]:
             check["messages"].append({"level": "red", "text": text, "fixes": []})
@@ -311,6 +389,13 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                   "hoop": check["hoop"]["name"] if check["hoop"] else None},
         "density": density,
         "inside": cleaned_inside,
+        "prep": {"flatten": bool(rules.get("knockdown")),
+                 "deep": int(rules.get("knockdown_layers", 1)) >= 2,
+                 "fabric_flattens": bool(fabric.get("rules", {}).get("knockdown")),
+                 "raise_letters": bool(rules.get("knockdown_raise_letters")),
+                 "shape": rules.get("knockdown_shape", "outline"),
+                 "baste": rules.get("baste", "off"),
+                 "can_baste": not rules.get("no_baste", False)},
         "drop_text_mm": rules.get("drop_text_mm", 0.0),
         "project": None if not made else {
             "type": made["type"], "name": made["name"], "shape": made["shape"],
@@ -326,10 +411,19 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         "fabric": {"id": fabric["id"], "name": fabric["name"],
                    "stabilizer": (made or {}).get("stabilizer") or fabric["stabilizer"],
                    "notes": fabric.get("notes", [])},
+        "threadends": {"tie": rules["tie_mm"], "passes": rules.get("tie_passes", 1),
+                       "trim": rules["trim_jump_mm"],
+                       **{k: v for k, v in (("tie", (classified.get("rules_over") or {}).get("tie_mm")),
+                                            ("passes", (classified.get("rules_over") or {}).get("tie_passes")),
+                                            ("trim", (classified.get("rules_over") or {}).get("trim_jump_mm")))
+                          if v is not None},
+                       "custom": bool(classified.get("rules_over"))},
         "colors": [{"hex": hex_of(b["rgb"]), "label": b.get("label"),
-                    "threads": None if b.get("label") else threads.match_all(b["rgb"], owned),
+                    "threads": None if b.get("label") and not b.get("stop")
+                    else threads.match_all(b["rgb"], owned), "stop": bool(b.get("stop")),
                     "stitches": sum(len(s) for s in b["segments"])} for b in plan["blocks"]],
-        "areas": edits_stage.areas(classified["objects"], palette, classified.get("rows"), rules),
+        "areas": edits_stage.areas(classified["objects"], palette, classified.get("rows"), rules,
+                                   plan.get("ends")),
         "edit_notes": classified.get("edit_notes", []),
         "ai_digitize": ai_info,
         "lettering": {"rows": len(classified.get("rows", [])),

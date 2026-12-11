@@ -8,7 +8,9 @@
     "pull_comp_mm": 0.4,
     "underlay_level": "heavy",
     "knockdown": true,
-    "min_detail_mm": 1.5
+    "min_detail_mm": 1.5,
+    "knockdown_offset_mm": 3.0,
+    "baste_gap_mm": 4.0
   },
   "stabilizer": "Tearaway, plus water-soluble topping on top",
   "notes": [

@@ -8,7 +8,8 @@
     "fill_spacing_mm": 0.5,
     "pull_comp_mm": 0.2,
     "underlay_level": "light",
-    "fill_stitch_mm": 3.5
+    "fill_stitch_mm": 3.5,
+    "no_baste": true
   },
   "stabilizer": "Light cutaway"
 }

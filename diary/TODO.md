@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-10 (late evening, Step 2 pushed)
+Last updated: 2026-12-10 (late night: all five rounds built, checked in Chrome; not yet pushed)
 
 ## Waiting on Lauren
 - Step 2 is pushed: run `start.bat` to update, then try: click a part (card), Turn the
@@ -16,6 +16,19 @@ Last updated: 2026-12-10 (late evening, Step 2 pushed)
   window itself wasn't tested with a real drag) and do View > Make Actual size exact once.
 
 ## To do
+- [ ] **In progress 12-10 night** (Lauren: "build the next 5 steps"). Read as the next five
+      rounds of ROADMAP.md: Step 3 (Show more), Step 4 (expert workspace), then Step 5's
+      top three rounds: contour/offset/spiral fills, knockdown + basting, less pull
+      compensation on a side over an earlier colour. Each round: training first, then
+      code, tests, bench, pictures, diary. Push only when Lauren says.
+      Built so far (uncommitted): Step 3 (Show more: own numbers, start/end dots, colour
+      drag, sew first/last, fix an edge, knife, pen), knockdown + basting, pull
+      compensation per side, contour/spiral fills ("Fill rows" in Show more), and Step 4
+      (direction lines, ties, stops, styles, mirror, repeat, grid). Not committed yet.
+- [ ] Rest of Step 4: curve drawing with the pen, guides, align and distribute, single-stitch
+      editing, remove overlaps for drawn parts.
+- [ ] Fill reaching under a satin border: about 50% of the border's width (more on stretchy
+      fabric). From the pull-compensation training 12-10; not built yet.
 - [ ] **In progress 12-10 - the big goal** (Lauren: "build this out to the ultimate digitizer
       program - I still want AI to digitize, but I want the option to adjust manually - but
       we need to make it dummy proof"). AI digitizes first; then easy manual adjusting on the
@@ -64,15 +77,15 @@ Last updated: 2026-12-10 (late evening, Step 2 pushed)
       reach 9). Find what stacks there (satin ends or crossings) and thin it.
 - [ ] From Step 2 training: touching filled areas' stitch angles at least 45 degrees apart.
 - [ ] Ideas from Wilcom (12-10, ranked; see that day's diary entry):
-  - [ ] Contour / offset / spiral fills with even density (also an EmbroideryTrace idea).
-  - [ ] Pull compensation per side: less where a side lies over an earlier fill.
+  - [x] Contour / offset / spiral fills with even density (built 12-10 night, not pushed).
+  - [x] Pull compensation per side: less where a side lies over an earlier fill (12-10 night).
   - [ ] Picture clean-up: an area closed in by a black outline becomes one colour.
   - [ ] Diagonal return rows in turning fills.
   - [ ] Negative underlay inset where two satin columns join.
 - [ ] Ideas from EmbroideryTrace (12-09, see that day's diary entries):
   - [ ] Click an area -> choose its stitch look in plain words: "Smooth and shiny" (satin),
         "Flat and woven" (fill), "Thin line" (running).
-  - [ ] Contour and spiral fills for round and organic shapes.
+  - [x] Contour and spiral fills for round and organic shapes (12-10 night).
   - [ ] More angle guides on curves so satin turns smoothly.
 - [ ] Next improvement round (training session first). Candidates:
   - [ ] Traced serif lettering (TENNESSEE) as satin: smoother rails, clip cross lines at

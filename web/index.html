@@ -148,8 +148,9 @@
       <div id="ready" class="ready" hidden>
         <nav id="orderPanel" class="orderPanel" aria-label="Sewing order">
           <h3>Sewing order</h3>
-          <p class="hint">Click a color to see where it sews.</p>
+          <p class="hint">Click a color to see where it sews. Drag a color to sew it sooner or later.</p>
           <ol id="orderList" class="orderList"></ol>
+          <button id="orderAuto" type="button" class="link" hidden>Automatic order</button>
         </nav>
         <div class="previewBox">
           <div id="stage" class="stage">
@@ -183,12 +184,91 @@
               <div id="areaTurnRow" class="cardRow">
                 <span class="cardLabel">Stitch direction</span>
                 <button id="areaTurn" type="button">Turn the stitches</button>
+                <button id="toolDirs" type="button" title="Draw several direction lines: the stitches turn from one to the next">Several directions</button>
               </div>
               <span class="cardLabel">Thread color</span>
               <div id="areaChips" class="cardChips"></div>
               <button id="areaAuto" type="button" class="link" hidden>Back to automatic</button>
               <input id="areaPicker" type="color" hidden>
+              <details id="areaMore" class="areaMore">
+                <summary>Show more</summary>
+                <div id="moreNumbers" class="moreNumbers">
+                  <label title="Space between the rows of thread. 0.40 mm is normal. Smaller is denser.">Row spacing (mm)
+                    <input id="moreSpacing" type="number" min="0.30" max="0.80" step="0.05"></label>
+                  <label title="Stitches sewn first to hold the fabric flat and lift the top stitches.">Underlay
+                    <select id="moreUnderlay">
+                      <option value="auto">Automatic</option>
+                      <option value="none">None</option>
+                      <option value="center">Down the middle</option>
+                      <option value="edge">Round the edge</option>
+                      <option value="edge_zigzag">Edge and zigzag</option>
+                      <option value="fill">Rows across</option>
+                    </select></label>
+                  <label title="How much wider it is sewn, because the thread pulls the fabric in. More than 0.6 mm usually means the backing is too light.">Pull allowance (mm)
+                    <input id="morePull" type="number" min="0" max="1" step="0.05"></label>
+                  <label id="moreSplitRow" title="Satin stitches longer than this are split, so they don't snag.">Split stitches over (mm)
+                    <input id="moreSplit" type="number" min="5" max="10" step="0.5"></label>
+                  <p id="moreWarn" class="moreWarn" hidden></p>
+                  <div class="moreBtns">
+                    <button id="moreUse" type="button" class="primary">Use these</button>
+                    <button id="moreAuto" type="button" class="link">Automatic</button>
+                  </div>
+                  <div class="styleRow">
+                    <select id="styleSel" title="Saved sets of numbers. Picking one fills them in and uses them."><option value="">Use a style…</option></select>
+                    <button id="styleSave" type="button" class="link">Save these as a style</button>
+                  </div>
+                  <div id="styleNameRow" class="styleRow" hidden>
+                    <input id="styleName" type="text" maxlength="40" placeholder="A name, like My polo satin">
+                    <button id="styleOk" type="button">Save</button>
+                  </div>
+                </div>
+                <div id="patternRow" class="patternRow">
+                  <span class="cardLabel">Fill rows</span>
+                  <div id="patterns" class="moreBtns">
+                    <button type="button" data-pattern="rows" title="Straight rows, the usual fill">Straight</button>
+                    <button type="button" data-pattern="contour" title="Rows that follow the outline, ring inside ring">Follow the shape</button>
+                    <button type="button" data-pattern="spiral" title="One thread spiralling in from the edge">Spiral</button>
+                  </div>
+                </div>
+                <span class="cardLabel">Sewing order</span>
+                <div class="moreBtns">
+                  <button id="sewFirst" type="button">Sew it first</button>
+                  <button id="sewLast" type="button">Sew it last</button>
+                  <button id="stopBefore" type="button" title="The machine stops before this part, so you can add fabric, a patch, or check the work">Stop before it</button>
+                </div>
+                <span class="cardLabel">Change the shape</span>
+                <div class="moreTools">
+                  <button id="toolEnds" type="button" title="Where the needle starts and stops on this part">Start and end</button>
+                  <button id="toolEdge" type="button" title="Move, add or remove points on the outline">Fix an edge</button>
+                  <button id="toolKnife" type="button" title="Cut off part of it with a straight line">Knife</button>
+                  <button id="toolRedraw" type="button" title="Draw this part again with the pen">Redraw it</button>
+                </div>
+              </details>
             </div>
+            <div id="editBar" class="turnBar editBar" hidden>
+              <span id="editText"></span>
+              <span id="penOptions" class="penOptions" hidden>
+                <label>Look <select id="penLook">
+                  <option value="auto">Automatic</option>
+                  <option value="line">Line</option>
+                  <option value="satin">Satin</option>
+                  <option value="fill">Fill</option>
+                </select></label>
+                <label>Width <select id="penWidth">
+                  <option value="0.8">Thin line</option>
+                  <option value="2">2 mm</option>
+                  <option value="3" selected>3 mm</option>
+                  <option value="5">5 mm</option>
+                  <option value="8">8 mm</option>
+                  <option value="12">12 mm</option>
+                </select></label>
+                <input id="penColor" type="color" title="Thread color" value="#c8102e">
+              </span>
+              <button id="editCancel" type="button">Cancel</button>
+              <button id="editDone" type="button" class="primary">Done</button>
+            </div>
+            <svg id="gridLayer" class="turnLayer gridLayer" hidden aria-hidden="true"></svg>
+            <svg id="editLayer" class="turnLayer editLayer" hidden aria-hidden="true"></svg>
             <div id="turnBar" class="turnBar" hidden>
               <span>Drag the round handle to turn the stitches. <strong id="turnDeg"></strong>
                 <small id="turnWarn" class="turnWarn" hidden>Straight across or straight up can sink into the fabric's weave on a big area. A slant sews flatter.</small></span>
@@ -209,6 +289,7 @@
           <div class="toolRow">
             <div class="swatches" id="garmentColors" aria-label="Garment color"></div>
             <button id="addWordsBtn" type="button" class="quiet">Add words</button>
+            <button id="drawBtn" type="button" class="quiet" title="Draw a new part with the pen (D)">Draw</button>
             <button id="actualBtn" type="button" class="quiet">Actual size</button>
             <button id="realBtn" type="button" class="quiet toggle" title="Realistic view on or off (R). Off shows each stitch as a plain line, with the hops between pieces dashed.">Realistic</button>
             <button id="undoBtn" type="button" class="quiet" hidden>↶ Undo</button>
@@ -271,6 +352,36 @@
             <input id="insideBox" type="checkbox">
             <span>Sew the blank areas inside the design</span>
           </label>
+          <div class="prepBox">
+            <span class="cardLabel">Holding the fabric down</span>
+            <label class="field">Flattening layer
+              <select id="flatSel">
+                <option value="auto">Automatic</option>
+                <option value="off">None</option>
+                <option value="light">On (towels, minky)</option>
+                <option value="deep">Deep pile (sherpa, faux fur)</option>
+              </select>
+            </label>
+            <label class="field" id="flatShapeRow" hidden>Its shape
+              <select id="flatShape">
+                <option value="outline">Following the design</option>
+                <option value="box">A box</option>
+                <option value="oval">An oval</option>
+              </select>
+            </label>
+            <label id="raiseRow" class="check" hidden>
+              <input id="raiseBox" type="checkbox">
+              <span>Leave big letters raised in the pile</span>
+            </label>
+            <label class="field">Basting line
+              <select id="basteSel">
+                <option value="off">None</option>
+                <option value="outline">Around the design</option>
+                <option value="box">A box</option>
+              </select>
+            </label>
+            <p id="prepHint" class="hint"></p>
+          </div>
           <div class="control slider">
             <span>Softer</span>
             <input id="density" type="range" min="-2" max="2" step="1" value="0"
@@ -396,6 +507,42 @@
     </form>
   </dialog>
 
+  <!-- ───────────── Repeat the design ───────────── -->
+  <dialog id="repeatDlg">
+    <form method="dialog" class="settingsForm">
+      <h2 class="top">Repeat the design</h2>
+      <p class="hint">Copies side by side, for a row of names or a border. The colors stay in
+        the same order, so there are no extra thread changes.</p>
+      <label>How many in all <input id="repCount" type="number" min="2" max="12" step="1" value="2"></label>
+      <label>Space between them (mm) <input id="repGap" type="number" min="0" max="100" step="1" value="5"></label>
+      <label>Which way <select id="repDir"><option value="across">Across</option><option value="down">Down</option></select></label>
+      <div class="row">
+        <button id="repOk" class="primary" type="button">Repeat</button>
+        <button class="link" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ───────────── Thread ends and trims ───────────── -->
+  <dialog id="endsDlg">
+    <form method="dialog" class="settingsForm">
+      <h2 class="top">Thread ends and trims</h2>
+      <p class="hint">Tiny lock stitches hold the thread where it starts and stops. Narrow parts
+        and small letters always get a smaller one so it doesn't show.</p>
+      <label title="0.8 mm is normal. 0.5 to 1.5 mm.">Lock stitch length (mm)
+        <input id="endTie" type="number" min="0.5" max="1.5" step="0.1"></label>
+      <label title="1 is normal. Use 2 or 3 for slippery thread like metallic.">Lock stitches back and forth
+        <input id="endPasses" type="number" min="1" max="3" step="1"></label>
+      <label title="Jumps shorter than this are sewn over, longer ones are cut. 2.5 mm is normal.">Cut the thread on jumps longer than (mm)
+        <input id="endTrim" type="number" min="1" max="10" step="0.5"></label>
+      <div class="row">
+        <button id="endOk" class="primary" type="button">Use these</button>
+        <button id="endAuto" type="button">Automatic</button>
+        <button class="link" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- ───────────── Settings ───────────── -->
   <dialog id="settings">
     <form method="dialog" class="settingsForm">
@@ -450,5 +597,6 @@
   </dialog>
 
   <script src="app.js"></script>
+  <script src="edit-tools.js"></script>
 </body>
 </html>

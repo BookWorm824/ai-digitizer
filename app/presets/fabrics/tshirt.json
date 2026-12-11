@@ -6,7 +6,8 @@
   "rules": {
     "fill_spacing_mm": 0.45,
     "pull_comp_mm": 0.35,
-    "underlay_level": "heavy"
+    "underlay_level": "heavy",
+    "baste_gap_mm": 1.0
   },
   "stabilizer": "Cutaway",
   "warn_large_fills": true

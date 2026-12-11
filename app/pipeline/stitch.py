@@ -276,6 +276,26 @@ def satin_spacing(width: float, rules: dict) -> float:
     return table * nudge
 
 
+HELD_DEPTH_MM = 0.5     # earlier stitching must reach this far past an edge to hold it
+HELD_RAMP_MM = 2.0      # compensation changes along an edge over this length, never a step
+
+
+def _support_factor(rail: np.ndarray, cum: np.ndarray, hold):
+    """How much pull compensation each point of a satin edge gets: 1 on bare fabric, 0 where
+    the edge lands on stitching sewn earlier (training 12-10, "Pull compensation per side":
+    Wilcom's twin-sided example is 0 mm over an earlier fill, 0.45 on fabric; full push
+    there makes a ridge), blended along the edge over about 2 mm."""
+    if hold is None:
+        return 1.0
+    on = np.array([0.0 if hold.contains(Point(float(x), float(y))) else 1.0 for x, y in rail])
+    if on.min() == 1.0:
+        return 1.0
+    step = max(1e-6, float(cum[-1]) / max(1, len(cum) - 1))
+    k = max(1, int(round(HELD_RAMP_MM / step / 2)))
+    pad = np.concatenate([np.full(k, on[0]), on, np.full(k, on[-1])])
+    return np.convolve(pad, np.ones(2 * k + 1) / (2 * k + 1), mode="valid")
+
+
 def stitch_satin(obj: dict, rules: dict) -> list:
     """One satin column: underlay to suit its width, then the zig-zag top, as one segment."""
     center, half = np.asarray(obj["center"], float), np.asarray(obj["half"], float)
@@ -296,10 +316,14 @@ def stitch_satin(obj: dict, rules: dict) -> list:
     # scaled down on columns under 2.5 mm so fine outlines and small letters stay fine.
     grow = min(0.5, rules["pull_comp_mm"] + 0.05 * width) * min(1.0, width / 2.5)
     grow *= obj.get("comp_scale", 1.0)
+    if obj.get("grow_mm") is not None:          # the user's own pull compensation, per side
+        grow = float(obj["grow_mm"])
     # (no push on an edge that lies under a later color: it is hidden there, and pushed out
     # it peeks past the outline drawn over it)
-    left = edge_l + unit * grow * obj.get("comp_left", 1.0)
-    right = edge_r - unit * grow * obj.get("comp_right", 1.0)
+    fl = obj.get("comp_left", 1.0) * _support_factor(edge_l, cum, obj.get("_held"))
+    fr = obj.get("comp_right", 1.0) * _support_factor(edge_r, cum, obj.get("_held"))
+    left = edge_l + unit * grow * np.asarray(fl, float).reshape(-1, 1)
+    right = edge_r - unit * grow * np.asarray(fr, float).reshape(-1, 1)
     inset = np.minimum(rules.get("underlay_inset_mm", 0.5), half * 0.3)[:, None]
     in_left, in_right = edge_l - unit * inset, edge_r + unit * inset
 
@@ -382,6 +406,8 @@ def stitch_satin(obj: dict, rules: dict) -> list:
     # serifs and curves aren't sewn denser or more open than the stems: training session
     # "Serif satin lettering", no letter or part of one gets its own density)
     spacing = satin_spacing(obj.get("spacing_width") or width, rules) * obj.get("spacing_scale", 1.0)
+    if obj.get("spacing_mm") is not None:       # the user's own density
+        spacing = float(obj["spacing_mm"])
     # (short stitches on the inside of tight curves only on columns wide enough to need
     # them: on small lettering they leave the inside edge ragged; pros turn them off)
     pts += zigzag(left, right, spacing, top_forward, short=width >= SHORT_STITCH_MIN_W_MM)
@@ -412,10 +438,12 @@ def split_long(pts: list, max_len: float) -> list:
 
 # ------------------------------------------------------------------------------------- fill
 
-def _rows(rot: Polygon, spacing: float, extend: float = 0.0) -> list:
+def _rows(rot: Polygon, spacing: float, extend: float = 0.0, held=None) -> list:
     """Cut a polygon into horizontal rows. Returns [(row_index, y, [(x_start, x_end), ...])].
     Row positions sit on a fixed grid so the texture is the same in every shape. `extend`
-    lengthens every row by that much at both ends (pull compensation)."""
+    lengthens every row by that much at both ends (pull compensation), except an end for
+    which `held(x, y)` is true: it lands on stitching sewn earlier, which holds the fabric,
+    so it isn't pulled in and isn't lengthened."""
     edges = []
     for ring in [rot.exterior, *rot.interiors]:
         c = np.asarray(ring.coords)[:, :2]
@@ -435,7 +463,10 @@ def _rows(rot: Polygon, spacing: float, extend: float = 0.0) -> list:
                 a, b = float(xs[j]), float(xs[j + 1])
                 if b - a < MIN_ROW_MM:
                     continue
-                a, b = a - extend, b + extend
+                if extend and held is not None:
+                    a, b = a - (0.0 if held(a, y) else extend), b + (0.0 if held(b, y) else extend)
+                else:
+                    a, b = a - extend, b + extend
                 if pairs and a <= pairs[-1][1]:          # lengthened rows met: make them one
                     pairs[-1] = (pairs[-1][0], b)
                 else:
@@ -815,7 +846,7 @@ def fill_segments(poly: Polygon, angle_deg: float, spacing: float, length: float
                   start=None, travel_step: float = 2.5,
                   extend: float = 0.0, rng=None, jitter: float = 0.0,
                   ragged: float = 0.0, light: bool = False,
-                  search: bool = True, frame=None) -> list[list[tuple[float, float]]]:
+                  search: bool = True, frame=None, hold=None) -> list[list[tuple[float, float]]]:
     """Fill a polygon with rows at the given angle. Returns one or more thread segments.
     With `rng`: random needle placement (`jitter`) and row ends cut back at random by up to
     `ragged` mm, so the fill has a soft, uneven edge (foliage, fur, grass).
@@ -832,7 +863,18 @@ def fill_segments(poly: Polygon, angle_deg: float, spacing: float, length: float
         # rows along the guide: needle points a stitch apart as sewn, not along the guide
         def xs_fn(a, b, i, y):
             return frame.row_xs(a, b, i, y, length, STAGGER)
-    rows = _rows(rot, spacing, extend)
+    held = None
+    if hold is not None and extend:
+        # `hold`: a prepared shape (in the design's own frame) where earlier stitching holds
+        # the fabric; a row end is tested there after turning it back
+        ca0, sa0 = math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg))
+
+        def held(x, y):
+            u, v = x * ca0 - y * sa0, x * sa0 + y * ca0          # undo the rotation
+            if frame is not None:
+                u, v = frame.back(np.array([[u, v]]))[0]
+            return hold.contains(Point(float(u), float(v)))
+    rows = _rows(rot, spacing, extend, held)
     if rng is not None and ragged > 0:
         rows = [(i, y, [(a + rng.uniform(0, ragged), b - rng.uniform(0, ragged))
                         for a, b in pairs if b - a > 2 * ragged + MIN_ROW_MM])
@@ -981,23 +1023,36 @@ def stitch_fill(obj: dict, rules: dict, angle_deg: float) -> list:
     # A long, bending shape gets rows that bend with it (training session "Turning fills");
     # a shape given its own angle (a row of lettering, a texture) keeps it.
     frame = None
-    if (rules.get("turning_fill", True) and obj.get("angle") is None
+    across = False
+    if obj.get("dirs"):
+        # the user's own stitch-direction lines (Step 4): rows along the frame's normals
+        frame = turning.frame_across(poly, obj["dirs"])
+        across = frame is not None
+    elif (rules.get("turning_fill", True) and obj.get("angle") is None
             and obj.get("text_row") is None and obj.get("seq") is None):
         frame = turning.frame_for(poly)
+    entry = obj.get("entry")
     if rules.get("underlay"):
         inset = poly.buffer(-rules["underlay_inset_mm"])
         wide_enough = [p for p in polygons_of(inset)
                        if not p.buffer(-rules["underlay_min_width_mm"] / 2).is_empty]
         if wide_enough and rules.get("underlay_edge_run", True):
-            _append(segments, edge_run(poly, rules["underlay_inset_mm"], rules), cover, router)
+            runs = edge_run(poly, rules["underlay_inset_mm"], rules)
+            if entry and runs:                  # begin the edge run nearest the start point
+                runs.sort(key=lambda r: min(math.dist(p, entry) for p in r))
+                r0 = runs[0][:-1]
+                i = min(range(len(r0)), key=lambda k: math.dist(r0[k], entry))
+                runs[0] = r0[i:] + r0[:i] + [r0[i]]
+            _append(segments, runs, cover, router)
         if rules.get("underlay_spacing_mm"):
             for part in wide_enough:
-                start = segments[-1][-1] if segments else None
+                start = segments[-1][-1] if segments else entry
                 under = None
                 if frame is not None:
                     # across the bent rows, as the straight underlay lies across straight ones
                     try:
-                        under = fill_segments(part, 90.0, rules["underlay_spacing_mm"],
+                        under = fill_segments(part, 0.0 if across else 90.0,
+                                              rules["underlay_spacing_mm"],
                                               rules["fill_stitch_mm"], start, frame=frame)
                     except Exception:   # noqa: BLE001 - fall back to straight underlay
                         under = None
@@ -1005,11 +1060,38 @@ def stitch_fill(obj: dict, rules: dict, angle_deg: float) -> list:
                     under = fill_segments(part, angle_deg + 90.0, rules["underlay_spacing_mm"],
                                           rules["fill_stitch_mm"], start)
                 _append(segments, under, cover, router)
-    start = segments[-1][-1] if segments else None
+    start = segments[-1][-1] if segments else entry
+    hold = obj.get("_held")             # stitching sewn earlier, under this fill's edges
+    if obj.get("exit") is not None:
+        # the top rows finish near the end point: they start on the far side of the shape
+        cx, cy = poly.centroid.x, poly.centroid.y
+        ex, ey = obj["exit"]
+        start = (2 * cx - ex, 2 * cy - ey)
+
     def rows_at(angle, search):
         return fill_segments(poly, angle, rules["fill_spacing_mm"] * ROW_SHARE,
-                             rules["fill_stitch_mm"], start, extend=extend, search=search)
+                             rules["fill_stitch_mm"], start, extend=extend, search=search,
+                             hold=hold)
 
+    top = []
+    if across:
+        for search in (False, True):
+            try:
+                got = fill_segments(poly, 90.0, rules["fill_spacing_mm"] * ROW_SHARE,
+                                    rules["fill_stitch_mm"], start, extend=extend,
+                                    search=search, frame=frame, hold=hold)
+            except Exception:   # noqa: BLE001 - keep one direction
+                got = []
+            if got and (not top or len(got) < len(top)):
+                top = got
+            if len(top) == 1:
+                break
+        if top:
+            _append(segments, top, cover, router, top=True)
+            if obj.get("edge") and segments:
+                _outline(segments, poly, rules)
+            return segments
+        frame = None
     best_angle, top = angle_deg, rows_at(angle_deg, False)
     if 1 < len(top) <= ALT_MAX_CUTS + 1 and obj.get("angle") is None:
         # Cuts are left where the walk to the next section would show. Another row angle
@@ -1040,7 +1122,7 @@ def stitch_fill(obj: dict, rules: dict, angle_deg: float) -> list:
             try:
                 return fill_segments(poly, 0.0, rules["fill_spacing_mm"] * ROW_SHARE,
                                      rules["fill_stitch_mm"], start, extend=extend,
-                                     search=search, frame=frame)
+                                     search=search, frame=frame, hold=hold)
             except Exception:   # noqa: BLE001 - keep the straight rows
                 return []
         turned = turned_rows(False)
@@ -1157,10 +1239,7 @@ def _clumps(poly: Polygon, rng, size: float = 10.0) -> list:
     return out or [poly]
 
 
-def knockdown(objects: list, rules: dict) -> dict | None:
-    """For towels and other deep pile: a very open criss-cross of stitches under the whole
-    design, sewn first in thread that matches the fabric, to flatten the loops so the design
-    doesn't sink into them."""
+def _ground_of(objects: list):
     geoms = []
     for o in objects:
         if o["kind"] == "fill":
@@ -1169,17 +1248,65 @@ def knockdown(objects: list, rules: dict) -> dict | None:
             geoms.append(o["outline"])
         else:
             geoms.append(o["line"].buffer(0.8))
-    if not geoms:
+    return unary_union(geoms) if geoms else None
+
+
+KNOCKDOWN_CLOSE_MM = 1.0    # gaps this much wider than the offset are bridged: letters merge
+RAISE_MIN_MM = 6.0          # letters at least this tall can be left raised in the pile
+
+
+def knockdown_area(objects: list, rules: dict):
+    """The ground the flattening layer covers: the design grown by the offset (gaps between
+    letters bridged, so it is one calm shape), or a box or oval round it."""
+    ground = _ground_of(objects)
+    if ground is None or ground.is_empty:
         return None
-    area = unary_union(geoms).buffer(4.0).buffer(-1.5).simplify(0.4)
+    off = float(rules.get("knockdown_offset_mm", 3.0))
+    shape = rules.get("knockdown_shape", "outline")
+    if shape in ("box", "oval"):
+        x0, y0, x1, y1 = ground.bounds
+        if shape == "box":
+            area = Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]).buffer(off, join_style=2)
+        else:
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            # an oval through the box's corners, then the offset
+            area = affinity.scale(Point(cx, cy).buffer(1.0, 64), (x1 - x0) / 2 * 1.42,
+                                  (y1 - y0) / 2 * 1.42).buffer(off)
+    else:
+        area = ground.buffer(off + KNOCKDOWN_CLOSE_MM).buffer(-KNOCKDOWN_CLOSE_MM)
+    if rules.get("knockdown_raise_letters"):
+        # Letters left raised: the pile is pressed flat round them, so they stand up in it
+        # (the "embossed" towel look). Only letters big enough to read in pile.
+        letters = [o for o in objects if o.get("seq") is not None or o.get("text_row") is not None]
+        lg = _ground_of(letters)
+        if lg is not None and not lg.is_empty:
+            tall = [p for p in polygons_of(lg.buffer(0.3).buffer(-0.3))
+                    if (p.bounds[3] - p.bounds[1]) >= RAISE_MIN_MM]
+            if tall:
+                area = area.difference(unary_union(tall).buffer(0.5))
+    return area.simplify(0.4)
+
+
+def knockdown(objects: list, rules: dict) -> dict | None:
+    """For towels and other deep pile: a very open layer of stitches under the whole design,
+    sewn first in thread that matches the fabric, to flatten the loops so the design doesn't
+    sink into them. One layer at 45 degrees; deep pile gets a second, crossing layer."""
+    area = knockdown_area(objects, rules)
+    if area is None or area.is_empty:
+        return None
     segments: list = []
-    spacing = rules.get("knockdown_spacing_mm", 1.5)
+    deep = int(rules.get("knockdown_layers", 1)) >= 2
+    spacing = rules.get("knockdown_deep_spacing_mm", 1.2) if deep else rules.get("knockdown_spacing_mm", 1.8)
+    length = rules.get("knockdown_stitch_mm", 4.0)
+    angles = (45.0, 135.0) if deep else (45.0,)
     for part in polygons_of(area):
+        if part.area < 4.0:
+            continue
         cover = prep(part.buffer(INSIDE_TOL_MM))
         router = _Router(part, cover)
-        for angle in (45.0, 135.0):
+        for angle in angles:
             start = segments[-1][-1] if segments else None
-            _append(segments, fill_segments(part, angle, spacing, 4.0, start), cover, router)
+            _append(segments, fill_segments(part, angle, spacing, length, start), cover, router)
         _append(segments, edge_run(part, 0.3, rules), cover, router)
     if not segments:
         return None
@@ -1187,9 +1314,128 @@ def knockdown(objects: list, rules: dict) -> dict | None:
             "area_mm2": float(area.area)}
 
 
+def basting(objects: list, rules: dict, inside=None) -> dict | None:
+    """A basting line: one long running stitch round the design (or a box), sewn first and
+    pulled out afterwards. It stays outside the flattening layer. No lock stitches."""
+    mode = rules.get("baste", "off")
+    if mode not in ("outline", "box") or rules.get("no_baste"):
+        return None
+    ground = _ground_of(objects)
+    if ground is None or ground.is_empty:
+        return None
+    if inside is not None and not inside.is_empty:
+        ground = ground.union(inside)
+    gap = float(rules.get("baste_gap_mm", 2.5))
+    if mode == "box":
+        x0, y0, x1, y1 = ground.bounds
+        ring = Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]).buffer(gap, join_style=2)
+    else:
+        # round the whole design as one smooth loop (gaps closed, no holes)
+        ring = ground.buffer(gap + 4.0).buffer(-4.0)
+        ring = max(polygons_of(ring), key=lambda p: p.area) if not ring.is_empty else ring
+        ring = Polygon(ring.exterior).simplify(0.5)
+    if ring.is_empty:
+        return None
+    line = LineString(ring.exterior.coords)
+    step = float(rules.get("baste_stitch_mm", 5.0))
+    n = max(4, math.ceil(line.length / step))
+    pts = [line.interpolate(line.length * k / n) for k in range(n + 1)]
+    return {"kind": "baste", "color": -2, "segments": [[(p.x, p.y) for p in pts]],
+            "reversible": False, "area_mm2": 0.0}
+
+
+def own_settings(obj: dict, rules: dict) -> tuple[dict, dict]:
+    """A part's own density, underlay, pull compensation and split length ("Show more"),
+    as the object and rules to sew it with. Parts without them are sewn as decided."""
+    c = obj.get("custom")
+    if not c:
+        return obj, rules
+    r, o = dict(rules), dict(obj)
+    if obj["kind"] == "satin":
+        if c.get("spacing") is not None:
+            o["spacing_mm"] = c["spacing"]
+        if c.get("pull") is not None:
+            o["grow_mm"] = c["pull"]
+        if c.get("underlay") in ("none", "center", "edge", "edge_zigzag"):
+            o["underlay"] = c["underlay"]
+        if c.get("split") is not None:
+            r["satin_max_mm"] = c["split"]
+    elif obj["kind"] == "fill":
+        if c.get("spacing") is not None:
+            r["fill_spacing_mm"] = c["spacing"]
+            o["spacing_scale"] = 1.0
+        if c.get("pull") is not None:
+            r["pull_comp_mm"] = c["pull"]
+        u = c.get("underlay")
+        if u == "none":
+            r["underlay"] = False
+        elif u == "edge":
+            r["underlay_spacing_mm"] = 0
+        elif u in ("fill", "center"):
+            r["underlay_edge_run"] = False
+    return o, r
+
+
+def _toward_ends(obj: dict) -> dict:
+    """A part with a start (or end) point of its own begins there: a line runs from its end
+    nearer the start (a closed line from the point nearest it), a satin column from its
+    nearer end, a fill's first stitches near it."""
+    entry, exit_ = obj.get("entry"), obj.get("exit")
+    if not entry and not exit_:
+        return obj
+    o = dict(obj)
+    if obj["kind"] == "run" and not obj.get("route"):
+        line = obj["line"]
+        coords = list(line.coords)
+        if coords[0] == coords[-1] and entry:          # a closed line: start nearest it
+            ring = coords[:-1]
+            i = min(range(len(ring)), key=lambda k: math.dist(ring[k], entry))
+            ring = ring[i:] + ring[:i]
+            o["line"] = LineString(ring + [ring[0]])
+        else:
+            a, b = coords[0], coords[-1]
+            flip = (math.dist(b, entry) < math.dist(a, entry)) if entry else \
+                (math.dist(a, exit_) < math.dist(b, exit_))
+            if flip:
+                o["line"] = LineString(coords[::-1])
+    elif obj["kind"] == "satin":
+        c = np.asarray(obj["center"])
+        flip = (math.dist(c[-1], entry) < math.dist(c[0], entry)) if entry else \
+            (math.dist(c[0], exit_) < math.dist(c[-1], exit_))
+        if flip:
+            o["center"], o["half"] = c[::-1], np.asarray(obj["half"])[::-1]
+            if obj.get("left") is not None and obj.get("right") is not None:
+                o["left"], o["right"] = np.asarray(obj["right"])[::-1], np.asarray(obj["left"])[::-1]
+    return o
+
+
+def _held_by_earlier(objects: list, order: list):
+    """For each color, a prepared shape of the solid stitching sewn before it (fills and
+    satins of earlier colors), taken in by HELD_DEPTH_MM: where that lies under an edge, the
+    edge is held and needs no pull compensation."""
+    rank = {c: i for i, c in enumerate(order or [])}
+    out = {}
+    for c in {o["color"] for o in objects}:
+        if c not in rank:
+            continue
+        earlier = [o["poly"] if o["kind"] == "fill" else o["outline"] for o in objects
+                   if o["kind"] in ("fill", "satin") and rank.get(o["color"], 1e9) < rank[c]
+                   and not o.get("texture")]
+        if earlier:
+            g = unary_union(earlier).buffer(-HELD_DEPTH_MM)
+            out[c] = prep(g) if not g.is_empty else None
+    return out
+
+
 def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
     stitched = []
-    for obj in classified["objects"]:
+    held = _held_by_earlier(classified["objects"], classified.get("order")) \
+        if rules.get("comp_per_side", True) else {}
+    for src, obj in enumerate(classified["objects"]):
+        if held.get(obj["color"]) is not None and obj["kind"] in ("fill", "satin"):
+            obj = dict(obj, _held=held[obj["color"]])
+        obj, orules = own_settings(obj, rules)
+        obj = _toward_ends(obj)
         alt = None
         if obj["kind"] == "run" and obj.get("route"):
             # line art: one thread out along every branch and back over the same holes
@@ -1208,15 +1454,15 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
                 shape = obj["line"].buffer(0.4)
         elif obj["kind"] == "run":
             step = obj.get("stitch_mm") or (rules["bean_stitch_mm"] if obj["bean"] else None)
-            pts = run_points(obj["line"], dict(rules, run_stitch_mm=step) if step else rules)
+            pts = run_points(obj["line"], dict(orules, run_stitch_mm=step) if step else orules)
             if obj["bean"]:
                 pts = bean(pts)
             segments = [pts] if len(pts) > 1 else []
             shape = obj["line"].buffer(0.4)          # the ground the thread itself covers
         elif obj["kind"] == "satin":
-            segments = stitch_satin(obj, rules)
+            segments = stitch_satin(obj, orules)
             shape = obj["outline"]
-            if obj.get("seq") is None and not obj.get("block") and segments:
+            if obj.get("seq") is None and not obj.get("block") and segments and not obj.get("entry"):
                 # the same column sewn from its other end, so the sewing order can enter
                 # it from whichever end is nearer (letters of a traced word joined, not cut)
                 back = dict(obj, center=np.asarray(obj["center"])[::-1],
@@ -1224,7 +1470,7 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
                 if obj.get("left") is not None and obj.get("right") is not None:
                     back["left"] = np.asarray(obj["right"])[::-1]
                     back["right"] = np.asarray(obj["left"])[::-1]
-                alt = stitch_satin(back, rules)
+                alt = stitch_satin(back, orules)
             if obj.get("block") and segments:
                 # a small block starts and ends at the middle of its two ends (the extra half
                 # stitch lies along the end stitch, unseen): the hop to the next window in a
@@ -1232,7 +1478,11 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
                 c = np.asarray(obj["center"], float)
                 segments = [[tuple(c[0])] + list(segments[0]) + [tuple(c[-1])]] + segments[1:]
         elif obj.get("texture"):
-            segments = stitch_texture(obj, rules)
+            segments = stitch_texture(obj, orules)
+            shape = obj["poly"]
+        elif obj.get("pattern") in ("contour", "spiral"):
+            from .contour import stitch_contour
+            segments = stitch_contour(obj, orules, FILL_ANGLES[obj["color"] % 2])
             shape = obj["poly"]
         else:
             # neighbouring colors get crossing angles so they don't all pull the same way;
@@ -1240,14 +1490,17 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
             angle = obj.get("angle")
             if angle is None:
                 angle = best_fill_angle(obj["poly"], FILL_ANGLES[obj["color"] % 2],
-                                        rules["fill_spacing_mm"])
-            segments = stitch_fill(obj, dict(rules, fill_spacing_mm=rules["fill_spacing_mm"]
+                                        orules["fill_spacing_mm"])
+            segments = stitch_fill(obj, dict(orules, fill_spacing_mm=orules["fill_spacing_mm"]
                                              * obj.get("spacing_scale", 1.0)), angle)
             shape = obj["poly"]
         if segments:
             stitched.append({"kind": obj["kind"], "color": obj["color"], "segments": segments,
                              "reversible": (obj["kind"] == "run" or bool(obj.get("block")))
-                                           and obj.get("seq") is None,
+                                           and obj.get("seq") is None
+                                           and not (obj.get("entry") or obj.get("exit")),
+                             "src": src, "sew_first": bool(obj.get("sew_first")),
+                             "stop": obj.get("stop"),
                              "shape": shape, "area_mm2": obj.get("area_mm2", 0.0),
                              "seq": obj.get("seq"), "punct": obj.get("punct", False),
                              "text_h": obj.get("text_h"),
@@ -1266,13 +1519,18 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
         base = knockdown(classified["objects"], rules)
         if base:
             stitched.insert(0, base)
+    if stitched and rules.get("baste", "off") != "off":
+        flat = knockdown_area(classified["objects"], rules) if rules.get("knockdown") else None
+        held = basting(classified["objects"], rules, flat)
+        if held:
+            stitched.insert(0, held)
 
     if debug_dir is not None and stitched:
         allpts = np.array([p for o in stitched for sg in o["segments"] for p in sg])
         bounds = (allpts[:, 0].min(), allpts[:, 1].min(), allpts[:, 0].max(), allpts[:, 1].max())
         img, to_px = canvas_for(bounds, 12.0, color=(255, 255, 255))
         colors = {"fill": (200, 90, 30), "satin": (160, 60, 160), "run": (30, 30, 200),
-                  "knockdown": (170, 170, 170)}
+                  "knockdown": (170, 170, 170), "baste": (90, 160, 90)}
         for o in stitched:
             for sg in o["segments"]:
                 px = to_px(sg).astype(np.int32)

@@ -65,12 +65,32 @@ RULES: dict = {
     "satin_center_run_mm": 1.5,   # satin at least this wide gets a centre run (narrower: none)
     "satin_edge_run_mm": 2.5,     # ...at least this wide gets edge runs instead
     "satin_zigzag_mm": 4.0,       # ...at least this wide gets edge runs plus a zig-zag
-    "tie_mm": 0.7,                # length of the lock stitches at thread starts and ends
+    "tie_mm": 0.8,                # length of the lock stitches at thread starts and ends
+    #                               (training 12-10 Step 4: 0.5-1.5 mm, never over 2 mm)
+    "tie_passes": 1,              # back-and-forth passes per tie (1 = 2 tiny stitches,
+    #                               Wilcom's default tie-off; up to 3)
+    "tie_small_mm": 0.5,          # ties on parts under 1.5 mm wide and letters under 5 mm
     "machine_spm": 650,           # stitches per minute, for the sew-time estimate
     "large_fill_mm2": 2000.0,     # "big solid area" warning threshold
     "cap_mode": False,            # hats: sew centre-out, bottom-up
     "knockdown": False,           # towels: flatten the pile under the design first
-    "knockdown_spacing_mm": 1.5,
+    # (training 12-10 "Knockdown and basting": one open layer at about 45 degrees, rows
+    # 1.8 mm apart, 4 mm stitches, 3 mm past the design on towels; a second layer at 90
+    # degrees and 1.2 mm only for deep pile such as sherpa and faux fur)
+    "contour_spacing_mm": 0.45, "contour_stitch_mm": 2.5,
+    "knockdown_spacing_mm": 1.8,
+    "knockdown_stitch_mm": 4.0,
+    "knockdown_offset_mm": 3.0,
+    "knockdown_layers": 1,
+    "knockdown_deep_spacing_mm": 1.2,
+    "knockdown_shape": "outline",   # outline | box | oval
+    "knockdown_raise_letters": False,  # leave bold letters out so they stand up in the pile
+    # Basting: a long running stitch round the design, sewn first and pulled out after, to
+    # hold floated fabric and topping (Hatch 4 mm, mySewnet 4, PEP 6; 3-5 mm out on pile,
+    # about 1 on knits, 2-3 on wovens)
+    "baste": "off",               # off | outline | box
+    "baste_gap_mm": 2.5,
+    "baste_stitch_mm": 5.0,
     "work_px_per_mm": 10.0,       # working resolution of the cleanup pass
     "work_max_px": 2400,
     "min_gap_mm": 0.25,           # unsewn gaps narrower than this are filled in. (0.5 merged the

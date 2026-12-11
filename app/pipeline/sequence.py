@@ -82,17 +82,27 @@ def _clean_segment(pts: list, min_len: float, max_len: float) -> list:
     return out
 
 
-def _tie(pts: list, tie: float) -> list:
-    """Add lock stitches at both ends: a tiny step forward and back."""
-    def step(a, b):
+SMALL_TIE_WIDTH_MM = 1.5    # parts narrower than this get the small tie (training 12-10)
+SMALL_TIE_TEXT_MM = 5.0     # ... and letters shorter than this
+
+
+def _tie(pts: list, tie: float, passes: int = 1, tie_end: float | None = None) -> list:
+    """Add lock stitches at both ends: tiny steps forward and back along the first and last
+    stitch, `passes` times. `tie_end` sizes the end's tie when it differs (the thread may
+    start on a big fill and end on a thin letter)."""
+    passes = max(1, min(3, int(passes)))
+
+    def step(a, b, size):
         d = dist(a, b)
         if d < 1e-9:
-            return (a[0] + tie, a[1])
-        t = min(tie, d) / d
+            return (a[0] + size, a[1])
+        t = min(size, d) / d
         return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 
-    head = [pts[0], step(pts[0], pts[1])]
-    tail = [step(pts[-1], pts[-2]), pts[-1]]
+    s0 = step(pts[0], pts[1], tie)
+    s1 = step(pts[-1], pts[-2], tie if tie_end is None else tie_end)
+    head = [pts[0], s0] * passes
+    tail = [s1, pts[-1]] * passes
     return head + pts + tail
 
 
@@ -152,9 +162,10 @@ def _extent_all(objs: list) -> tuple:
             max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
-def _nearest_first(group: list, pos):
+def _nearest_first(group: list, pos, ends: dict | None = None):
     """Objects of one kind, each time going to whichever starts nearest. Returns
-    ([(thread segment, the object's shape)] in order, where the needle ends up)."""
+    ([(thread segment, the object's shape)] in order, where the needle ends up). `ends`
+    collects where each part starts and ends, by its index in the design."""
     group = list(group)
     out = []
     while group:
@@ -176,14 +187,16 @@ def _nearest_first(group: list, pos):
         elif rev:
             segs = [sg[::-1] for sg in segs[::-1]]
         out.extend((sg, o.get("shape")) for sg in segs)
+        if ends is not None and o.get("src") is not None:
+            ends[o["src"]] = (segs[0][0], segs[-1][-1])
         pos = segs[-1][-1]
     return out, pos
 
 
 def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
-        debug_dir: Path | None = None) -> dict:
-    base = [o for o in stitched["objects"] if o["kind"] == "knockdown"]
-    objects = [o for o in stitched["objects"] if o["kind"] != "knockdown"]
+        debug_dir: Path | None = None, fixed: bool = False) -> dict:
+    base = [o for o in stitched["objects"] if o["kind"] in ("knockdown", "baste")]
+    objects = [o for o in stitched["objects"] if o["kind"] not in ("knockdown", "baste")]
     min_len, max_len = rules["min_stitch_mm"], rules["max_stitch_mm"]
 
     # ---- color order: as decided when the shapes were classified (biggest area first);
@@ -194,7 +207,11 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
         d["area"] += o.get("area_mm2", 0.0)
         d["solid"] += o["kind"] != "run"
     rank = {c: i for i, c in enumerate(order or [])}
-    colors = sorted(info, key=lambda c: (info[c]["solid"] == 0, rank.get(c, 0), -info[c]["area"]))
+    if fixed:                       # the user's own color order, exactly
+        colors = sorted(info, key=lambda c: (rank.get(c, len(rank)), -info[c]["area"]))
+    else:
+        colors = sorted(info, key=lambda c: (info[c]["solid"] == 0, rank.get(c, 0), -info[c]["area"]))
+    ends: dict = {}
     # An outline sews after what it surrounds (letter first, outline second). When a design
     # has both gold letters outlined in navy and navy numbers outlined in gold, one turn per
     # color can't do both: such an outline gets a second turn of its color at the end.
@@ -246,9 +263,13 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
     raw_blocks: list = []                            # [color, [segments]]
     for group, color in passes:
         segs: list = []
+        # parts the user asked to sew first of their color
+        part, pos = _nearest_first([o for o in group if o["color"] == color and o.get("sew_first")
+                                    and not o.get("sew_last")], pos, ends)
+        segs.extend(part)
         for kind in KIND_ORDER:
             mine = [o for o in group if o["color"] == color and o["kind"] == kind
-                    and not o.get("sew_last")]
+                    and not o.get("sew_last") and not o.get("sew_first")]
             # lettering is sewn in its own order: letter by letter, left to right, each
             # letter's strokes as the font planned them (research rule 36)
             lettered = sorted((o for o in mine if o.get("seq") is not None),
@@ -271,12 +292,12 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
                     last_punct = bool(o.get("punct"))
                 last = letter
                 pos = o["segments"][-1][-1]
-            part, pos = _nearest_first([o for o in mine if o.get("seq") is None], pos)
+            part, pos = _nearest_first([o for o in mine if o.get("seq") is None], pos, ends)
             segs.extend(part)
         # rings and round borders: after everything of their color that crosses them, in
         # the same turn of the color (no extra color change)
         part, pos = _nearest_first([o for o in group if o["color"] == color
-                                    and o.get("sew_last")], pos)
+                                    and o.get("sew_last")], pos, ends)
         segs.extend(part)
         if not segs:
             continue
@@ -289,15 +310,15 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             mine = [o for o in late.values() if o["color"] == color]
             if not mine:
                 continue
-            part, pos = _nearest_first(mine, pos)
+            part, pos = _nearest_first(mine, pos, ends)
             if raw_blocks and raw_blocks[-1][0] == color:
                 raw_blocks[-1][1].extend(part)
             else:
                 raw_blocks.append([color, part])
 
     blocks = []
-    for o in base:
-        raw_blocks.insert(0, [-1, [(sg, None) for sg in o["segments"]]])
+    for o in reversed(base):        # basting first, then the flattening layer
+        raw_blocks.insert(0, [o["color"], [(sg, None) for sg in o["segments"]]])
 
     # A connecting thread is hidden only where stitching sewn AFTER it covers it. Thread laid
     # across stitching that is already sewn shows on top (a line across a finished satin).
@@ -313,6 +334,16 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
     block_shapes = {id(o["shape"]) for o in objects if o.get("block") and o.get("shape") is not None}
     text_h = {id(o["shape"]): o["text_h"] for o in objects
               if o.get("text_h") and o.get("shape") is not None}
+    # (small ties on narrow parts and small letters: a 0.8 mm tie would show beside them)
+    small_shapes = {id(o["shape"]) for o in objects if o.get("shape") is not None and (
+        (o.get("text_h") and o["text_h"] < SMALL_TIE_TEXT_MM)
+        or o["shape"].buffer(-SMALL_TIE_WIDTH_MM / 2).is_empty)}
+    order_small = []
+    # a stop the user asked for before a part: the machine stops before its first stitch
+    # (written as a color change to the same thread, which every machine stops at)
+    stop_shapes = {id(o["shape"]): o["stop"] for o in objects
+                   if o.get("stop") and o.get("shape") is not None}
+    order_stop, stopped = [], set()
     order_shapes, order_colors, order_thin, order_letter, order_of = [], [], [], [], {}
     order_block, order_inner, order_ids, order_h = [], [], [], []
     for n, (color_n, raw_segments) in enumerate(raw_blocks):
@@ -330,6 +361,11 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             order_thin.append(id(shape) in thin_shapes)
             order_letter.append(id(shape) in letter_shapes)
             order_h.append(text_h.get(id(shape)))
+            order_small.append(id(shape) in small_shapes)
+            first_piece = id(shape) in stop_shapes and id(shape) not in stopped
+            order_stop.append(stop_shapes[id(shape)] if first_piece else None)
+            if first_piece:
+                stopped.add(id(shape))
             order_block.append(id(shape) in block_shapes)
             order_ids.append(id(shape) if shape is not None else None)
     indexed = [(k, g) for k, g in enumerate(order_shapes) if g is not None]
@@ -426,12 +462,17 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
                        for t in range(1, n + 1))
         return out[:-1]
 
+    stops_at_change = []
     for n, (color, raw_segments) in enumerate(raw_blocks):
         # join short hops where the thread is hidden, cut the rest
-        joined = []
+        joined, ends_k = [], []
         for j, (sg, _shape) in enumerate(raw_segments):
             hop = dist(joined[-1][-1], sg[0]) if joined else None
             k = order_of[(n, j)]
+            if order_stop[k] and joined:
+                joined.append(list(sg))          # never joined across a stop
+                ends_k.append([k, k])
+                continue
             # a hop to or from a small block (a window) crosses the wall between windows: a
             # stitch there reads as a stem joining them, so it is cut unless hidden
             blocky = order_block[k] or (j > 0 and order_block[order_of[(n, j - 1)]])
@@ -444,6 +485,7 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
                 short_ok or hidden_by_later(LineString([joined[-1][-1], sg[0]]), k, color, skip))
             if ok:
                 joined[-1] = joined[-1] + list(sg)
+                ends_k[-1][1] = k
                 continue
             # (a thin running-stitch letter is never reached by travel: see _NewLetter)
             route = (hidden_route(joined[-1][-1], sg[0], k, color, skip)
@@ -451,19 +493,49 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
                      else None)
             if route is not None:
                 joined[-1] = joined[-1] + route + list(sg)
+                ends_k[-1][1] = k
             else:
                 joined.append(list(sg))
+                ends_k.append([k, k])
         final = []
-        for sg in joined:
+        tie, small = rules["tie_mm"], rules.get("tie_small_mm", 0.5)
+        for sg, (k0, k1) in zip(joined, ends_k):
             sg = _clean_segment(sg, min_len, max_len)
             if len(sg) >= 2:
-                final.append(_tie(sg, rules["tie_mm"]))
+                # (basting is pulled out afterwards: no lock stitches)
+                final.append(sg if color == -2 else _tie(
+                    sg, min(tie, small) if order_small[k0] else tie, rules.get("tie_passes", 1),
+                    min(tie, small) if order_small[k1] else tie))
         if not final:
             continue
+        if color >= 0 and ends_k and order_stop[ends_k[0][0]]:
+            # the machine already stops for this color's thread (or starts with it)
+            stops_at_change.append(color)
+        if color >= 0 and any(order_stop[k0] for k0, _ in ends_k):
+            # split the color where the user wants the machine to stop
+            kept = [(sg, k0) for sg, (k0, _) in zip(joined, ends_k)
+                    if len(_clean_segment(sg, min_len, max_len)) >= 2]
+            groups, label = [[]], [None]
+            for fsg, (_, k0) in zip(final, kept):
+                if order_stop[k0] and groups[-1]:
+                    groups.append([])
+                    label.append(order_stop[k0])
+                groups[-1].append(fsg)
+            for g, why in zip(groups, label):
+                blk = {"color": color, "rgb": tuple(palette[color]), "segments": g}
+                if why:
+                    blk["stop"] = True
+                    blk["label"] = "Machine stops here" + (f": {why}" if isinstance(why, str) else "")
+                blocks.append(blk)
+            continue
         if color == -1:
-            blocks.append({"color": -1, "rgb": tuple(rules.get("knockdown_rgb", (205, 205, 205))),
-                           "segments": final,
+            # (in the fabric's own colour when we know it: the layer is meant to vanish)
+            rgb = rules.get("garment_rgb") or rules.get("knockdown_rgb", (205, 205, 205))
+            blocks.append({"color": -1, "rgb": tuple(rgb), "segments": final,
                            "label": "Flattening layer: thread that matches the fabric"})
+        elif color == -2:
+            blocks.append({"color": -2, "rgb": (90, 160, 90), "segments": final,
+                           "label": "Basting: sew first, pull out when done"})
         else:
             blocks.append({"color": color, "rgb": tuple(palette[color]), "segments": final})
 
@@ -473,4 +545,7 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
     ys = [p[1] for b in blocks for sg in b["segments"] for p in sg]
     bounds = (min(xs), min(ys), max(xs), max(ys)) if xs else (0, 0, 0, 0)
     return {"blocks": blocks, "stitch_count": stitches, "trims": trims,
-            "color_changes": max(0, len(blocks) - 1), "bounds": bounds}
+            "color_changes": max(0, len(blocks) - 1), "bounds": bounds,
+            "stops_at_change": stops_at_change,
+            "ends": {k: [[round(float(a[0]), 2), round(float(a[1]), 2)],
+                         [round(float(b[0]), 2), round(float(b[1]), 2)]] for k, (a, b) in ends.items()}}

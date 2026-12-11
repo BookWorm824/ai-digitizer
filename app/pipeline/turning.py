@@ -263,3 +263,100 @@ def frame_for(poly) -> Frame | None:
     if float(np.max(shapely.distance(poly.exterior, shapely.points(back)))) > FIT_TOL_MM:
         return None
     return frame
+
+
+# --- Several stitch-direction lines in one fill (roadmap Step 4; training 12-10 "Step 4
+# expert workspace": Wilcom/Hatch "Complex Turning" angle lines). Each line is two points
+# across the shape, lines may not cross, and the stitches turn smoothly from one line to the
+# next. A spine curve runs through the lines' middles, crossing each line at a right angle;
+# the stitch rows are its normals (straight lines that fan round the bend), so at every line
+# the stitches lie exactly along it. When the lines can't be followed (the rows would fold
+# over each other) the fill keeps one direction, and the caller says so.
+
+ACROSS_BEND_LIMIT = 0.6     # a row may reach at most this share of the spine's radius
+
+
+def _line_mid(poly: Polygon, a, b):
+    """Middle of the longest piece of the line a-b inside the shape, or None."""
+    from shapely.geometry import LineString as _LS    # noqa: PLC0415
+    cut = _LS([a, b]).intersection(poly)
+    parts = [g for g in getattr(cut, "geoms", [cut]) if g.geom_type == "LineString" and g.length > 0]
+    if not parts:
+        return None
+    best = max(parts, key=lambda g: g.length)
+    return np.asarray(best.interpolate(0.5, normalized=True).coords[0], float)
+
+
+def lines_cross(lines) -> bool:
+    from shapely.geometry import LineString as _LS    # noqa: PLC0415
+    ls = [_LS([a, b]) for a, b in lines]
+    return any(ls[i].intersects(ls[j]) for i in range(len(ls)) for j in range(i + 1, len(ls)))
+
+
+def frame_across(poly, lines) -> Frame | None:
+    """A frame whose normals are the stitch directions given by `lines` ([(a, b), ...] in mm),
+    or None when they can't be followed. Sew its rows at 90 degrees (along the normals)."""
+    if poly is None or poly.is_empty or len(lines) < 2 or lines_cross(lines):
+        return None
+    shape = max(getattr(poly, "geoms", [poly]), key=lambda g: g.area)
+    items = []
+    for a, b in lines:
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        d = b - a
+        n = float(np.hypot(*d))
+        mid = _line_mid(shape, a, b)
+        if n < 1.0 or mid is None:
+            return None
+        items.append((mid, d / n))
+    # order along the spine: across the lines' average direction
+    dbl = sum(np.array([d[0] * d[0] - d[1] * d[1], 2 * d[0] * d[1]]) for _, d in items)
+    th = 0.5 * math.atan2(dbl[1], dbl[0])
+    across = np.array([-math.sin(th), math.cos(th)])
+    items.sort(key=lambda it: float(it[0] @ across))
+    mids = [m for m, _ in items]
+    tans = []
+    for i, (m, d) in enumerate(items):
+        t = np.array([-d[1], d[0]])
+        chord = (mids[min(i + 1, len(mids) - 1)] - mids[max(i - 1, 0)])
+        if t @ chord < 0:
+            t = -t
+        tans.append(t)
+    pts = []
+    for i in range(len(mids) - 1):
+        p0, p1 = mids[i], mids[i + 1]
+        c = float(np.hypot(*(p1 - p0)))
+        if c < 0.5:
+            return None
+        m0, m1 = tans[i] * c, tans[i + 1] * c
+        k = max(4, int(math.ceil(c / GUIDE_STEP_MM)))
+        for s in np.linspace(0.0, 1.0, k, endpoint=False):
+            h00, h10 = 2 * s**3 - 3 * s**2 + 1, s**3 - 2 * s**2 + s
+            h01, h11 = -2 * s**3 + 3 * s**2, s**3 - s**2
+            pts.append(h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1)
+    pts.append(mids[-1])
+    guide = _resample(np.asarray(pts), GUIDE_STEP_MM)
+    if len(guide) < 4:
+        return None
+    minx, miny, maxx, maxy = shape.bounds
+    ext = math.hypot(maxx - minx, maxy - miny) + 3.0
+    n = int(math.ceil(ext / GUIDE_STEP_MM))
+    t0, t1 = -tans[0], tans[-1]
+    head = guide[0] + t0 * (np.arange(n, 0, -1)[:, None] * GUIDE_STEP_MM)
+    tail = guide[-1] + t1 * (np.arange(1, n + 1)[:, None] * GUIDE_STEP_MM)
+    frame = Frame(np.vstack([head, guide, tail]))
+    edge = np.vstack([np.asarray(r.coords)[:, :2] for r in [shape.exterior, *shape.interiors]])
+    uv = frame.fwd(edge)
+    k = np.abs(np.interp(uv[:, 0], frame.s, frame.k))
+    if float(np.max(np.abs(uv[:, 1]) * k)) > ACROSS_BEND_LIMIT:
+        return None
+    try:
+        bent = frame.to_poly(shape)
+    except Exception:   # noqa: BLE001
+        return None
+    if not bent.is_valid or bent.is_empty:
+        return None
+    ring = np.asarray(bent.exterior.coords)[:-1]
+    back = frame.back(ring[:: max(1, len(ring) // 400)])
+    if float(np.max(shapely.distance(shape.exterior, shapely.points(back)))) > FIT_TOL_MM:
+        return None
+    return frame

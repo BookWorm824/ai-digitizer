@@ -224,6 +224,13 @@ For the whole design:
 
 ## Step 3: "Show more" (the same card, opened up)
 
+**Built 12-10 night (not yet pushed).** Training notes: diary entry 12-10 2330. All six are in:
+own numbers (row spacing, underlay, pull allowance, split length, within safe limits),
+green/red start and end dots, the colour list you drag (with a warning when the new order
+hides a colour), sew first / sew last, fix an edge, knife, and the pen (Draw, key D).
+Smart join was already there: hops under 2.5 mm, or hidden under later stitching, are never
+trimmed.
+
 - Exact density, underlay and pull compensation, split satin.
 - Start and end points (a green and a red marker you drag).
 - **Sewing order list:** drag to reorder, "sew first", "sew last", with colour-change and
@@ -235,6 +242,15 @@ For the whole design:
 
 ## Step 4: expert workspace
 
+**Built 12-10 night (not yet pushed).** Training notes: diary entry 12-10 2300. In:
+several direction lines in one fill ("Several directions" on the card: the stitches turn
+smoothly from line to line), lock stitches sized by part (0.8 mm, 0.5 mm on thin parts and
+small letters), "Thread ends and trims…" numbers for the whole design, "Stop before it" on
+any part, saved styles (starters plus your own), mirror, repeat in a row, and a grid with
+snap to the millimetre (G). Still to do from this step: point-by-point curve drawing (the
+pen makes straight points), guides, align and distribute, single-stitch editing, and
+removing overlaps for drawn parts (traced parts already never overlap).
+
 - Draw new pieces point by point: fill, satin column, running line. This includes curves and
   several stitch-direction lines in one piece.
 - Every setting as numbers; saved styles ("my polo satin").
@@ -245,8 +261,13 @@ For the whole design:
 ## Step 5: new stitch power and features (ranked; each gets its own training round)
 
 1. Contour, offset and spiral fills with even density (Wilcom, EmbroideryTrace).
+   **Built 12-10 night (not yet pushed):** "Fill rows" in Show more: Straight, Follow the
+   shape, Spiral. Rings stay a fixed 0.45 mm apart; letters and parts under 4 mm wide keep
+   straight rows.
 2. Knockdown (a flat base under the design) for towels, fleece and plush; basting.
+   **Built 12-10 night (not yet pushed).**
 3. Less pull compensation on a side that sits on an earlier colour (Wilcom 2026).
+   **Built 12-10 night (not yet pushed):** worked out point by point along every edge.
 4. Lettering power: text on arcs and shapes, monogram templates, centre-out caps (we have
    that last one), a minimum size for every font.
 5. Appliqué: placement line, tack-down and cover stitch, plus cut files for Cricut and

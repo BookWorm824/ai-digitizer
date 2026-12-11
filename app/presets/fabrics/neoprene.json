@@ -7,7 +7,8 @@
   "rules": {
     "fill_spacing_mm": 0.5,
     "pull_comp_mm": 0.45,
-    "underlay_level": "medium"
+    "underlay_level": "medium",
+    "baste_gap_mm": 1.0
   },
   "stabilizer": "Heavy cutaway backing"
 }

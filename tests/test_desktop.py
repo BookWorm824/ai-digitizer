@@ -62,9 +62,10 @@ def test_a_run_that_never_closed_is_noticed(data_dir):
 def test_every_part_the_screens_use_is_on_the_page():
     # app.js finds parts of the page by id; a missing one stops the whole screen working.
     root = Path(__file__).resolve().parents[1] / "web"
-    js = (root / "app.js").read_text(encoding="utf-8")
+    js = "".join((root / f).read_text(encoding="utf-8") for f in ("app.js", "edit-tools.js"))
     page = (root / "index.html").read_text(encoding="utf-8")
     used = set(re.findall(r"\$\('#([A-Za-z][\w-]*)'\)", js))
+    assert '<script src="edit-tools.js">' in page
     ids = set(re.findall(r'\bid="([^"]+)"', page))
     assert used, "no ids found"
     assert sorted(used - ids) == []
