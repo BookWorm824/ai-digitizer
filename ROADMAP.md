@@ -247,9 +247,15 @@ several direction lines in one fill ("Several directions" on the card: the stitc
 smoothly from line to line), lock stitches sized by part (0.8 mm, 0.5 mm on thin parts and
 small letters), "Thread ends and trims…" numbers for the whole design, "Stop before it" on
 any part, saved styles (starters plus your own), mirror, repeat in a row, and a grid with
-snap to the millimetre (G). Still to do from this step: point-by-point curve drawing (the
-pen makes straight points), guides, align and distribute, single-stitch editing, and
-removing overlaps for drawn parts (traced parts already never overlap).
+snap to the millimetre (G).
+
+**The rest built 12-11 overnight (committed, not pushed).** Training notes: diary entry
+12-11 0025. In: curve points in the pen and in "Fix an edge" (right-click = a curve point),
+"Move it", "Centre side to side / up and down", "Line up with others" (Shift-click parts:
+line up six ways or space evenly), guides from the View menu that points and parts snap to,
+fills trimmed automatically under a part you drew or moved (1 mm kept underneath), and
+Design > "Change single stitches…". Still to do from this step: dragging a guide out of a
+ruler, box-selecting stitches, "make the same size", panning while a tool is open.
 
 - Draw new pieces point by point: fill, satin column, running line. This includes curves and
   several stitch-direction lines in one piece.
@@ -268,8 +274,17 @@ removing overlaps for drawn parts (traced parts already never overlap).
    **Built 12-10 night (pushed 2af26f2).**
 3. Less pull compensation on a side that sits on an earlier colour (Wilcom 2026).
    **Built 12-10 night (pushed 2af26f2):** worked out point by point along every edge.
+   **Also 12-11 overnight (committed, not pushed):** a fill now reaches about half-way
+   under a satin border (65 % on knits, 85 % on fleece and towels; at most 2 mm, never to
+   the border's outer edge; two fills sharing a border never stack under it).
 4. Lettering power: text on arcs and shapes, monogram templates, centre-out caps (we have
    that last one), a minimum size for every font.
+   **Built 12-11 overnight (committed, not pushed):** "Add words" has a Layout choice:
+   straight, arched over, arched under, round a circle (top and bottom words), and two
+   monogram layouts. A ring shows where round words will sit before you click. Words
+   smaller than their style sews cleanly on the fabric get a plain warning (and still
+   sew); letters keep a clear gap of at least 0.6 mm (0.8 mm on caps, fleece, towels).
+   Still to do: words along any drawn line, more monogram frames, several lines at once.
 5. Appliqué: placement line, tack-down and cover stitch, plus cut files for Cricut and
    ScanNCut.
 6. Splitting big designs over several hoopings.

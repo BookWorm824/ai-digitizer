@@ -10,7 +10,10 @@
     "knockdown": true,
     "min_detail_mm": 1.5,
     "knockdown_offset_mm": 3.0,
-    "baste_gap_mm": 4.0
+    "baste_gap_mm": 4.0,
+    "under_border_share": 0.85,
+    "letter_min_add_mm": 2.0,
+    "letter_gap_min_mm": 0.8
   },
   "stabilizer": "Tearaway, plus water-soluble topping on top",
   "notes": [

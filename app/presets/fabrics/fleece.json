@@ -9,7 +9,10 @@
     "pull_comp_mm": 0.4,
     "underlay_level": "heavy",
     "min_detail_mm": 1.5,
-    "baste_gap_mm": 3.0
+    "baste_gap_mm": 3.0,
+    "under_border_share": 0.85,
+    "letter_min_add_mm": 2.0,
+    "letter_gap_min_mm": 0.8
   },
   "stabilizer": "Cutaway with spray adhesive",
   "notes": [

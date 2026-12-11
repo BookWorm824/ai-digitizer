@@ -51,6 +51,14 @@ RULES: dict = {
     # (less on very narrow columns); fill rows use 60 % of it, since fill pulls in less.
     "pull_comp_mm": 0.2,
     "overlap_mm": 0.4,            # how far a color reaches under the colors sewn after it
+    "under_border_share": 0.5,    # ...and under a satin border: this share of the border's
+                                  # width (fabric presets: 0.65 on knits, 0.85 fleece/towels)
+    # Words the user adds: the least clear gap between letters, and how much taller than
+    # the style's own smallest size letters must be on this fabric before the app warns
+    # (fabric presets: +1 mm on pique and knits, +2 mm on fleece and towels; caps 6.4 mm)
+    "letter_gap_min_mm": 0.6,
+    "letter_min_add_mm": 0.0,
+    "letter_min_mm": 0.0,
     "trim_jump_mm": 2.5,          # jumps longer than this get a trim (Bernina 2, Wilcom 3)
     "max_colors": 6,
     "sew_enclosed_background": "auto",

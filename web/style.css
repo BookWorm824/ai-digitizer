@@ -575,3 +575,10 @@ body.noOrder .orderPanel { display: none; }
 .editLayer .stitchLine.warn { stroke: #c98a12; }
 .editLayer .stitchLine.bad { stroke: #d0312d; }
 .editLayer .stitchNew { fill: none; stroke: #1f6fd1; stroke-width: 1.6; pointer-events: none; }
+
+/* Add words: layouts (arch, circle, monogram) and the ring that shows where they will sit */
+.wordsPanel .hint { margin: 0; font-size: 13.5px; }
+.placeLayer { pointer-events: none; }
+.placeLayer circle, .placeLayer path { fill: none; stroke: #0d8a8a; stroke-width: 1.4; stroke-dasharray: 6 4; }
+.placeLayer path.band { stroke: none; fill: rgba(13, 138, 138, .16); }
+.placeLayer circle.mid { fill: #0d8a8a; stroke: none; }

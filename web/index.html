@@ -277,6 +277,7 @@
             <svg id="gridLayer" class="turnLayer gridLayer" hidden aria-hidden="true"></svg>
             <svg id="guideLayer" class="turnLayer guideLayer" hidden aria-hidden="true"></svg>
             <svg id="pickLayer" class="turnLayer pickLayer" hidden aria-hidden="true"></svg>
+            <svg id="placeLayer" class="turnLayer placeLayer" hidden aria-hidden="true"></svg>
             <div id="pickBar" class="turnBar pickBar" hidden>
               <span id="pickText"></span>
               <span class="pickGroup">Line up
@@ -327,9 +328,26 @@
               <option value="0.25">¼ inch</option><option value="0.375">⅜ inch</option>
               <option value="0.5" selected>½ inch</option><option value="0.75">¾ inch</option>
               <option value="1">1 inch</option><option value="1.5">1½ inches</option>
-              <option value="2">2 inches</option></select></label>
+              <option value="2">2 inches</option><option value="3">3 inches</option>
+              <option value="4">4 inches</option></select></label>
             <label>Style<select id="wordsStyle"><option value="block">Block</option><option value="bold">Bold</option><option value="varsity">Varsity</option></select></label>
             <label>Thread<input id="wordsColor" type="color" value="#222222"></label>
+            <label>Layout<select id="wordsShape">
+              <option value="line">Straight line</option>
+              <option value="over">Arched over, like a rainbow</option>
+              <option value="under">Arched under, like a smile</option>
+              <option value="circle">Round a circle, top and bottom</option>
+              <option value="mono">Monogram, big middle letter</option>
+              <option value="monoClose">Monogram, letters close in size</option></select></label>
+            <label id="wordsAcrossRow" hidden>Circle size<select id="wordsAcross">
+              <option value="1.5">1½ inches across</option><option value="2">2 inches across</option>
+              <option value="2.5">2½ inches across</option><option value="3" selected>3 inches across</option>
+              <option value="3.5">3½ inches across</option><option value="4">4 inches across</option>
+              <option value="5">5 inches across</option><option value="6">6 inches across</option>
+              <option value="8">8 inches across</option><option value="10">10 inches across</option></select></label>
+            <label id="wordsBottomRow" class="wide" hidden>Words along the bottom<input id="wordsBottom" type="text"
+                   maxlength="80" autocomplete="off" placeholder="Leave empty for none"></label>
+            <p id="wordsHint" class="hint wide" hidden></p>
             <div class="row">
               <button id="wordsPlace" type="button" class="primary">Put them on the design</button>
               <button id="wordsCancel" type="button" class="link">Cancel</button>

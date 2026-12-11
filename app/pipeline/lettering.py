@@ -696,12 +696,14 @@ def extent(pl: Placement, style: str = "block") -> tuple[float, float]:
 
 
 def layout(text: str, H: float, x: float, y: float, style: str = "block",
-           anchor: str = "center", w: float | None = None, gap: float = 0.0) -> list[Placement]:
+           anchor: str = "center", w: float | None = None, gap: float = 0.0,
+           min_track: float = 0.0) -> list[Placement]:
     """Set a line of text at cap height H. (x, y) is the middle of the line (anchor
     "center") or the left end of its baseline (anchor "baseline"). `gap` mm is added
-    between letters."""
+    between letters; `min_track` is the least clear gap between letters (words the user
+    adds: 0.6 mm, 0.8 mm on caps, fleece and towels, or small letters sew into each other)."""
     w = w or width_for(H, style)
-    track = TRACKING * H + gap
+    track = max(TRACKING * H + gap, min_track)
     pls, cur = [], 0.0
     for ch in text:
         if ch.isspace() or ch not in GLYPHS:
@@ -721,6 +723,81 @@ def layout(text: str, H: float, x: float, y: float, style: str = "block",
         pl.bx += dx
         pl.by = by
     return pls
+
+
+MONO_SIDE = {"classic": 0.55, "close": 0.75}   # side letters, as a share of the big letter
+MONO_GAP = 0.16                                 # gap between monogram letters, in big-letter heights
+ARC_MIN_RADIUS = 1.5         # x letter height: a tighter circle is refused (letters collide)
+ARC_MAX_SWEEP = 5.2          # radians: words may wrap this far round their circle (about 300 deg)
+
+
+STYLE_MIN_MM = {"block": 4.0, "bold": 6.0, "varsity": 8.0}   # smallest letters that sew cleanly
+ARC_EASY_RADIUS = 3.0        # x letter height: on a tighter circle the letters fan out
+
+
+def size_advice(text: str, H: float, style: str, rules: dict) -> str | None:
+    """A plain-words warning when added words are smaller than their style sews cleanly on
+    this fabric (training 12-11: thin block from 4 mm, bold satin from 6 mm, letters with
+    serifs from 8 mm; 1 mm more on pique and knits, 2 mm more on fleece and towels; caps
+    6.4 mm). The words are still sewn as asked: every program warns and obeys."""
+    least = max(STYLE_MIN_MM.get(style, 4.0) + float(rules.get("letter_min_add_mm", 0.0)),
+                float(rules.get("letter_min_mm", 0.0)))
+    if H >= least - 0.1:
+        return None
+    name = STYLES.get(style, STYLES["block"])["name"]
+    words = text if len(text) <= 24 else text[:22] + "…"
+    more = " or pick Block, which sews smaller" if style != "block" else ""
+    return (f'The words "{words}" are {H / 25.4:.2f} in tall. {name} letters sew cleanly from '
+            f"{least / 25.4:.2f} in on this fabric. Make them taller{more}.")
+
+
+def monogram(text: str, H: float, x: float, y: float, style: str = "block",
+             kind: str = "classic") -> list[Placement]:
+    """A three-letter monogram: the letters in the order typed, the middle one at height H
+    and the side letters smaller, centred on it top to bottom (training 12-11: classic is
+    first, LAST, middle with the last name large; side letters 50-80 % of it, so "classic"
+    is 55 % and "close" 75 %). Two letters, or one, are set the same size. (x, y) is the
+    middle of the monogram. The big letter is placed last in the list, so it sews last."""
+    chars = [ch for ch in text if ch in GLYPHS]
+    side = MONO_SIDE.get(kind, MONO_SIDE["classic"])
+    sizes = [side * H, H, side * H] if len(chars) == 3 else [H] * len(chars)
+    pls, cur = [], 0.0
+    for ch, h in zip(chars, sizes):
+        pl = Placement(ch, 0.0, 0.0, h, width_for(h, style))
+        lo, hi = extent(pl, style)
+        pl.bx = cur - lo
+        pl.by = y + h / 2                    # every letter centred on the same line
+        pls.append(pl)
+        cur += (hi - lo) + MONO_GAP * H
+    total = cur - MONO_GAP * H if pls else 0.0
+    for pl in pls:
+        pl.bx += x - total / 2
+    if len(pls) == 3:
+        pls = [pls[0], pls[2], pls[1]]       # the big middle letter sews last
+    return pls
+
+
+def arc_plan(pls: list[Placement], style: str, H: float, radius: float, under: bool):
+    """Where each letter of a straight line (baseline y = 0) goes on a circle: a list of
+    (centre along the line, angle in radians) per letter, plus the line's middle, the
+    radius its baseline follows, and the spacing scale. None if the circle is too tight.
+
+    Training 12-11: letters stay rigid, each set at its centre and turned square to the
+    circle; words are centred on the arc. On top of a circle the letters' tops spread, so
+    spacing is closed up (x R / (R + H/2)); under it the tops crowd, so it is opened
+    (x R / (R - H/2)). `radius` is the circle the lettering stands on: the feet of words
+    over it, the tops of words under it, so both share one ring."""
+    if not pls or radius < ARC_MIN_RADIUS * H:
+        return None
+    base = radius + H if under else radius
+    k = base / (base - H / 2) if under else base / (base + H / 2)
+    spans = [(pl.bx + extent(pl, style)[0], pl.bx + extent(pl, style)[1]) for pl in pls]
+    left, right = min(a for a, _ in spans), max(b for _, b in spans)
+    mid = (left + right) / 2
+    if (right - left) * k / base > ARC_MAX_SWEEP:
+        return None
+    letters = [((a + b) / 2, ((a + b) / 2 - mid) * k / base) for a, b in spans]
+    return {"letters": letters, "mid": mid, "base": base, "k": k}
 
 
 _OUTLINE_CACHE: dict = {}

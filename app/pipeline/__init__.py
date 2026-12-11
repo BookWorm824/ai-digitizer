@@ -326,6 +326,7 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
     notes = [prep_note] if prep_note else []
     if classified.get("order_fixed"):
         notes += buried_colors(classified, palette, rules)
+    notes += list(dict.fromkeys(classified.get("edit_advice") or []))
     for text in notes:
         check["messages"].append({"level": "yellow", "text": text, "fixes": []})
         if check["status"] == "green":

@@ -715,13 +715,51 @@ def _no_slivers(p: Polygon) -> Polygon:
     return p if len(keep) == len(p.interiors) else Polygon(p.exterior, keep)
 
 
-def underlap(layers: list, order: list[int], overlap: float) -> dict:
+BORDER_MIN_MM = 1.5          # a border narrower than this can't hide a fill's edge: no extra reach
+BORDER_SHARE = 0.5           # a fill reaches this share of a satin border's width under it
+BORDER_REACH_MM = (0.5, 2.0)  # ...at least and at most this far
+BORDER_CLEAR_MM = 0.3        # ...and never closer than this to the border's outer edge
+BORDER_SHARED = 0.45         # where another shape lies on the border's far side, each side
+                             # reaches this share at most, so the two never stack under it
+
+
+def _borders(later, satin_max: float) -> list:
+    """The parts of the later colors narrow enough to be sewn as a satin border, each with
+    its width: [(shape, width_mm)]."""
+    if later is None or later.is_empty:
+        return []
+    wide = later.buffer(-satin_max / 2.0, quad_segs=4).buffer(satin_max / 2.0 + 0.05, quad_segs=4)
+    out = []
+    for t in polygons_of(later.difference(wide)):
+        if t.area < 2.0 or not t.length:
+            continue
+        w = typical_width(t)
+        if w >= BORDER_MIN_MM and t.length / 2.0 >= 3.0 * w:
+            out.append((t, w))
+    return out
+
+
+def underlap(layers: list, order: list[int], overlap: float, border_share: float = 0.0,
+             satin_max: float = 7.0) -> dict:
     """Let each color reach `overlap` mm under the colors sewn after it, where they touch.
     It never reaches to within half a millimetre of the far side of the later shape, so a
-    color can't show through on the other side of a thin outline."""
+    color can't show through on the other side of a thin outline.
+
+    Under a satin border it reaches farther (training 12-11 "Borders and lettering power",
+    John Deer's sew-out: none of the border's width gaps, half covers, all of it pokes out
+    at the tips): `border_share` of the border's width, more on stretchy and lofty fabric
+    (the fabric presets set it), at least 0.5 mm, at most 2 mm, and never closer than
+    0.3 mm to the border's outer edge. The fill moves; the border stays on the artwork.
+    Only a fill does this (a satin column beside another keeps the usual reach), and where
+    the border has another shape on its far side the two share it, a little under half
+    each: both reaching past the middle stacks two fills and a satin in one place."""
+    from shapely.strtree import STRtree  # noqa: PLC0415
     by_color = {layer["color"]: layer["polys"] for layer in layers}
+    everything = [q for layer in layers for q in layer["polys"]]
+    tree = STRtree(everything) if border_share > 0 and everything else None
     out = {}
     later = None                      # everything sewn after the current color
+    borders = []                      # ...and the satin borders among it, color by color
     for color in reversed(order):
         polys = by_color[color]
         if later is None or overlap <= 0:
@@ -733,10 +771,31 @@ def underlap(layers: list, order: list[int], overlap: float) -> dict:
                 if not reach.is_empty:
                     far_side = later.boundary.difference(p.buffer(0.05))
                     reach = reach.difference(far_side.buffer(overlap + 0.1, quad_segs=4))
+                is_fill = bool(borders) and not p.buffer(-satin_max / 2.0, quad_segs=4).is_empty
+                for t, w in (borders if is_fill else []):
+                    depth = min(max(border_share * w, BORDER_REACH_MM[0]), BORDER_REACH_MM[1],
+                                w - BORDER_CLEAR_MM)
+                    if depth <= overlap or p.distance(t) > 0.05:
+                        continue
+                    more = p.buffer(depth, quad_segs=4).intersection(t)
+                    if more.is_empty:
+                        continue
+                    outer = t.boundary.difference(p.buffer(0.05))
+                    more = more.difference(outer.buffer(BORDER_CLEAR_MM, quad_segs=4))
+                    # other shapes round this border: keep to our own side of its middle
+                    near = [everything[i] for i in tree.query(t.buffer(0.1))]
+                    others = [q.difference(t) for q in near if q is not p and q.distance(t) <= 0.05]
+                    others = [q for q in others if not q.is_empty]
+                    if others:
+                        more = more.difference(unary_union(others).buffer((1.0 - BORDER_SHARED) * w, quad_segs=4))
+                    if not more.is_empty:
+                        reach = reach.union(more)
                 grown.extend(_no_slivers(q) for q in (polygons_of(p.union(reach)) or [p]))
             out[color] = grown
         mine = unary_union(polys)
         later = mine if later is None else later.union(mine)
+        if border_share > 0:
+            borders.extend(_borders(mine, satin_max))
     return out
 
 
@@ -1318,7 +1377,8 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
         # blank areas that are sewn are the design's ground: first, under everything else
         order.remove(vec["inside_color"])
         order.insert(0, vec["inside_color"])
-    shapes = underlap(vec["layers"], order, rules["overlap_mm"])
+    shapes = underlap(vec["layers"], order, rules["overlap_mm"],
+                      rules.get("under_border_share", BORDER_SHARE), rules["satin_max_mm"])
     shapes = sew_on_top(shapes, vec["layers"], order)
     _b = vec.get("bounds") or unary_union([q for layer in vec["layers"] for q in layer["polys"]]).bounds
     design_mm = max(_b[2] - _b[0], _b[3] - _b[1])

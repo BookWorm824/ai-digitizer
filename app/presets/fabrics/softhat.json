@@ -8,7 +8,9 @@
     "fill_spacing_mm": 0.4,
     "pull_comp_mm": 0.35,
     "underlay_level": "medium-heavy",
-    "cap_mode": true
+    "cap_mode": true,
+    "letter_min_mm": 6.4,
+    "letter_gap_min_mm": 0.8
   },
   "stabilizer": "Cutaway, or two layers of tearaway",
   "max_height_mm": 57.0,

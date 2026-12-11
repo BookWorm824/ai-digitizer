@@ -1478,10 +1478,73 @@ function renderLettering(r) {
   }
 }
 
+// Add words: what each layout needs, in plain words.
+const WORD_HINTS = {
+  over: 'The words follow the top of a circle. A smaller circle bends them more.',
+  under: 'The words follow the bottom of a circle. A smaller circle bends them more.',
+  circle: 'For a round badge: the first words read over the top, the others along the bottom.',
+  mono: 'Type the initials in the order they will show. The classic order is first name, LAST name, middle name. Letter height is the big middle letter.',
+  monoClose: 'Type the initials in the order they will show. Letter height is the middle letter; the side letters are a little smaller.',
+};
+
+function showWordsHint(text, warn) {
+  const p = $('#wordsHint');
+  p.textContent = text || '';
+  p.hidden = !text;
+  p.classList.toggle('warnText', !!warn);
+}
+
+function wordsShapeChanged() {
+  const shape = $('#wordsShape').value;
+  $('#wordsAcrossRow').hidden = !(shape === 'over' || shape === 'under' || shape === 'circle');
+  $('#wordsBottomRow').hidden = shape !== 'circle';
+  $('#wordsText').placeholder = shape.startsWith('mono') ? 'Type the initials' : (shape === 'circle' ? 'Words over the top' : 'Type your words');
+  showWordsHint(WORD_HINTS[shape] || '');
+}
+
+// The edits that put the chosen words on the design at a click.
+function wordEdits(words, at) {
+  const base = { type: 'text', text: words.text, at, size: words.size, style: words.style, hex: words.hex };
+  if (words.shape === 'mono') return [{ ...base, mono: 'classic' }];
+  if (words.shape === 'monoClose') return [{ ...base, mono: 'close' }];
+  if (words.shape === 'over' || words.shape === 'under') return [{ ...base, arc: words.shape, across: words.across }];
+  if (words.shape === 'circle') {
+    const out = [{ ...base, arc: 'over', across: words.across, pivot: 'centre' }];
+    if (words.bottom) out.push({ ...base, text: words.bottom, arc: 'under', across: words.across, pivot: 'centre' });
+    return out;
+  }
+  return [base];
+}
+
+// While placing arched or round words: the ring the letters will stand in, under the pointer.
+function drawPlacing(clientX, clientY) {
+  const svgEl = $('#placeLayer');
+  const w = state.placing;
+  if (!w || !w.across || clientX == null || !state.result) { svgEl.setAttribute('hidden', ''); svgEl.innerHTML = ''; return; }
+  const stage = $('#stage');
+  svgEl.removeAttribute('hidden');
+  svgEl.setAttribute('width', stage.scrollWidth);
+  svgEl.setAttribute('height', stage.scrollHeight);
+  const ref = state.result.ref;
+  const p = pointAt(clientX, clientY);
+  const r = w.across * ref / 2;
+  const h = w.size * ref;
+  let cy = p.y;
+  if (w.shape === 'over') cy = p.y + r + h / 2;
+  if (w.shape === 'under') cy = p.y - r - h / 2;
+  const [sx, sy] = stageXY(p.x, cy);
+  const k = Math.abs(stageXY(1, 0)[0] - stageXY(0, 0)[0]) || 1;
+  const ring = (rad) => `M ${sx - rad} ${sy} a ${rad} ${rad} 0 1 0 ${2 * rad} 0 a ${rad} ${rad} 0 1 0 ${-2 * rad} 0 Z`;
+  svgEl.innerHTML = `<path class="band" fill-rule="evenodd" d="${ring((r + h) * k)} ${ring(r * k)}"/>`
+    + `<circle cx="${sx}" cy="${sy}" r="${r * k}"/><circle cx="${sx}" cy="${sy}" r="${(r + h) * k}"/>`
+    + `<circle class="mid" cx="${sx}" cy="${sy}" r="3"/>`;
+}
+
 function stopPlacing() {
   state.placing = null;
+  if (typeof drawPlacing === 'function') drawPlacing(null);
   $('#stage').classList.remove('placing');
-  $('#clickHint').textContent = 'Click any part of the design to change its color, make it outline-only, or delete it.';
+  $('#clickHint').textContent = 'Click any part of the design to change how it sews, its stitch direction or its thread. Scroll to zoom, drag to move around.';
 }
 
 function renderThreadChips() {
@@ -1658,7 +1721,9 @@ function setupScreen3() {
       const { at } = pointAt(e.clientX, e.clientY);
       const words = state.placing;
       stopPlacing();
-      addEdit({ type: 'text', text: words.text, at, size: words.size, style: words.style, hex: words.hex });
+      const made = wordEdits(words, at);
+      closeAreaMenu();
+      change(EDIT_LABELS.text || 'Add words', () => { state.edits = [...state.edits, ...made]; });
       return;
     }
     if (turn.on) return;
@@ -1706,13 +1771,40 @@ function setupScreen3() {
     const text = $('#wordsText').value.trim();
     if (!text || !state.result) { $('#wordsText').focus(); return; }
     const sizeMm = Number($('#wordsSize').value) * 25.4;
-    state.placing = { text, size: sizeMm / state.result.ref, style: $('#wordsStyle').value,
-      hex: $('#wordsColor').value };
+    const shape = $('#wordsShape').value;
+    const words = { text, size: sizeMm / state.result.ref, style: $('#wordsStyle').value,
+      hex: $('#wordsColor').value, shape };
+    let where = 'Now click on the design where the words should go.';
+    if (shape === 'mono' || shape === 'monoClose') {
+      const letters = text.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      if (!letters || letters.length > 3) {
+        showWordsHint('A monogram is one, two or three letters.', true);
+        $('#wordsText').focus();
+        return;
+      }
+      words.text = letters;
+      where = 'Now click on the design where the monogram should go.';
+    } else if (shape !== 'line') {
+      words.across = Number($('#wordsAcross').value) * 25.4 / state.result.ref;
+      words.bottom = shape === 'circle' ? $('#wordsBottom').value.trim() : '';
+      // letters taller than two thirds of the circle's radius can't stand round it
+      if (sizeMm * 1.5 > Number($('#wordsAcross').value) * 25.4 / 2) {
+        showWordsHint('Those letters are too tall for that circle. Pick a bigger circle or smaller letters.', true);
+        return;
+      }
+      where = shape === 'circle' ? 'Now click where the middle of the circle should be.'
+        : 'Now click where the middle of the words should go.';
+    }
+    state.placing = words;
     $('#wordsPanel').hidden = true;
     closeAreaMenu();
     $('#stage').classList.add('placing');
-    $('#clickHint').textContent = 'Now click on the design where the words should go.';
+    $('#clickHint').textContent = where;
   });
+  $('#wordsShape').addEventListener('change', wordsShapeChanged);
+  wordsShapeChanged();
+  $('#preview').addEventListener('pointermove', (e) => drawPlacing(e.clientX, e.clientY));
+  $('#preview').addEventListener('pointerleave', () => drawPlacing(null));
   $('#areaLooks').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-look]');
     if (!b || b.disabled || !picked || b.classList.contains('on')) return;

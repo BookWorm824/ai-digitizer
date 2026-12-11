@@ -12,6 +12,12 @@
   {"type": "text",    "at": [u, v], "text": "...", "size": h, "style": "block",
                       "hex": "#..."}                add words, centred on the click, with a
                                                     cap height of h (a fraction of the size)
+                      + "arc": "over" | "under", "across": d   set them round a circle d
+                                                    across (a fraction of the size); with
+                                                    "pivot": "centre" the click is the
+                                                    circle's centre, else the words' middle
+                      + "mono": "classic" | "close"  a monogram: the middle letter at height
+                                                    h, the side letters 55 % or 75 % of it
   {"type": "look",    "at": [u, v], "look": "satin" | "fill" | "outline" | "omit"}
                                                     sew the area another way: "smooth and
                                                     shiny" satin, "flat and woven" fill,
@@ -371,6 +377,7 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
     fixed_order = bool(classified.get("order_fixed"))
     auto_order = classified.get("auto_order")
     notes = []                  # edits that couldn't be done, and why, for the screens
+    advice = []                 # warnings about edits that were done as asked
     over = dict(classified.get("rules_over") or {})   # design-wide numbers the user set
     for n_edit, e in enumerate(edits or []):
         try:
@@ -410,14 +417,44 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
                 if not lettering.letters_of(text) or not (1.0 <= size <= 200.0):
                     continue
                 style = _style(e)
-                pls = lettering.layout(text, size, float(e["at"][0]) * ref,
-                                       float(e["at"][1]) * ref, style)
+                ax, ay = float(e["at"][0]) * ref, float(e["at"][1]) * ref
+                arc = e.get("arc") if e.get("arc") in ("over", "under") else None
+                if e.get("mono") in lettering.MONO_SIDE:
+                    pls = lettering.monogram(text, size, ax, ay, style, e["mono"])
+                elif arc:
+                    pls = lettering.layout(text, size, 0.0, 0.0, style, anchor="baseline",
+                                           min_track=rules.get("letter_gap_min_mm", 0.6))
+                else:
+                    pls = lettering.layout(text, size, ax, ay, style,
+                                           min_track=rules.get("letter_gap_min_mm", 0.6))
+                new = lettering.objects(pls, 0, rules, style, lettering.text_style(size),
+                                        group=TEXT_GROUP + n_edit)
+                if arc:
+                    # `across` is the circle the lettering stands on; `at` is its centre
+                    # (pivot "centre", for words round a badge) or the middle of the words
+                    radius = float(e.get("across") or 0.0) * ref / 2.0
+                    cy = ay
+                    if e.get("pivot") != "centre":
+                        cy = ay - (radius + size / 2) if arc == "under" else ay + radius + size / 2
+                    new = _on_circle(new, pls, style, size, (ax, cy), radius, arc == "under")
+                    if new is None:
+                        least = 2 * lettering.ARC_MIN_RADIUS * size / 25.4
+                        notes.append({"index": n_edit, "text":
+                                      "Those words don't fit round a circle that size. Use a bigger circle "
+                                      f"(at least {least:.1f} in across for letters this tall), shorter words, "
+                                      "or smaller letters."})
+                        continue
+                    if radius < lettering.ARC_EASY_RADIUS * size - 0.05:
+                        advice.append(f'The circle is tight for "{text}", so the letters fan out. '
+                                      f"A circle at least {2 * lettering.ARC_EASY_RADIUS * size / 25.4:.1f} in "
+                                      "across, or smaller letters, reads better.")
+                small = lettering.size_advice(text, min(pl.H for pl in pls), style, rules)
+                if small:
+                    advice.append(small)
                 color = _color_index(palette, order, _rgb(e["hex"]), order[-1] if order else -1)
                 if color not in order:
                     order.append(color)
-                objects.extend(lettering.objects(pls, color, rules, style,
-                                                 lettering.text_style(size),
-                                                 group=TEXT_GROUP + n_edit))
+                objects.extend(dict(o, color=color) for o in new)
                 applied += 1
                 continue
             if kind == "tiny":
@@ -726,7 +763,8 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
         objects = handwork.trim_under(objects, order, rules)
     used = {o["color"] for o in objects}
     return (dict(classified, objects=objects, order=[c for c in order if c in used],
-                 rows=list(rows.values()), edit_notes=notes, order_fixed=fixed_order,
+                 rows=list(rows.values()), edit_notes=notes, edit_advice=advice,
+                 order_fixed=fixed_order,
                  auto_order=auto_order, rules_over=over),
             palette, applied)
 
@@ -762,6 +800,46 @@ def _moved(o: dict, fn) -> dict:
             out[k] = [geom(g) for g in v]
         else:
             out[k] = v
+    return out
+
+
+def _on_circle(objs: list, pls: list, style: str, H: float, centre: tuple, radius: float,
+               under: bool):
+    """Bend a straight line of lettering (baseline y = 0) round a circle: see
+    lettering.arc_plan. Satin letters are moved and turned whole; thin running-stitch
+    letters, which are joined word by word, follow the curve point by point. None if the
+    words don't fit."""
+    plan = lettering.arc_plan(pls, style, H, radius, under)
+    if plan is None:
+        return None
+    cx, cy = centre
+    base, mid, k = plan["base"], plan["mid"], plan["k"]
+
+    def rigid(c, t):
+        a = -t if under else t
+        ca, sa = math.cos(a), math.sin(a)
+        bx = cx + base * math.sin(t)
+        by = cy + base * math.cos(t) if under else cy - base * math.cos(t)
+
+        def fn(pts):
+            v = np.asarray(pts, float) - [c, 0.0]
+            return np.column_stack([bx + ca * v[:, 0] - sa * v[:, 1], by + sa * v[:, 0] + ca * v[:, 1]])
+        return fn
+
+    def bend(pts):
+        p = np.asarray(pts, float)
+        t = (p[:, 0] - mid) * k / base
+        h = -p[:, 1]                                   # height above the baseline
+        r = base - h if under else base + h
+        return np.column_stack([cx + r * np.sin(t), cy + r * np.cos(t) if under else cy - r * np.cos(t)])
+
+    out = []
+    for o in objs:
+        li = o["seq"][1]
+        if o["kind"] == "run" or not 0 <= li < len(plan["letters"]):
+            out.append(_moved(o, bend))
+        else:
+            out.append(_moved(o, rigid(*plan["letters"][li])))
     return out
 
 
