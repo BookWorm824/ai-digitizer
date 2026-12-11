@@ -4,9 +4,13 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-10 (late night: all five rounds built, checked in Chrome; not yet pushed)
+Last updated: 2026-12-10 (late night: Lauren said "Push it"; the five rounds are pushed, 2af26f2)
 
 ## Waiting on Lauren
+- The five rounds are pushed (12-10 late night): run `start.bat` to update, then try, on the
+  Stitches step: click a part > Show more (your own numbers, Fill rows, "Use a style…",
+  "Stop before it"), "Several directions" on a filled part, Design > Mirror / Repeat the
+  design… / Thread ends and trims…, and View > Grid (G).
 - Step 2 is pushed: run `start.bat` to update, then try: click a part (card), Turn the
   stitches, Design > Remove tiny pieces, the "Realistic" button, and Settings > Threads I own
   (type the numbers of the threads on your shelf).
@@ -16,15 +20,6 @@ Last updated: 2026-12-10 (late night: all five rounds built, checked in Chrome; 
   window itself wasn't tested with a real drag) and do View > Make Actual size exact once.
 
 ## To do
-- [ ] **In progress 12-10 night** (Lauren: "build the next 5 steps"). Read as the next five
-      rounds of ROADMAP.md: Step 3 (Show more), Step 4 (expert workspace), then Step 5's
-      top three rounds: contour/offset/spiral fills, knockdown + basting, less pull
-      compensation on a side over an earlier colour. Each round: training first, then
-      code, tests, bench, pictures, diary. Push only when Lauren says.
-      Built so far (uncommitted): Step 3 (Show more: own numbers, start/end dots, colour
-      drag, sew first/last, fix an edge, knife, pen), knockdown + basting, pull
-      compensation per side, contour/spiral fills ("Fill rows" in Show more), and Step 4
-      (direction lines, ties, stops, styles, mirror, repeat, grid). Not committed yet.
 - [ ] Rest of Step 4: curve drawing with the pen, guides, align and distribute, single-stitch
       editing, remove overlaps for drawn parts.
 - [ ] Fill reaching under a satin border: about 50% of the border's width (more on stretchy
@@ -95,6 +90,12 @@ Last updated: 2026-12-10 (late night: all five rounds built, checked in Chrome; 
   - [ ] Frosting concave corners on the bakery design; the bakery 'mi' mark.
 
 ## Done
+- [x] **"Build the next 5 steps"** (12-10 night; pushed 2af26f2 when Lauren said "Push it").
+      Step 3 (Show more: own numbers, start/end dots, colour drag, sew first/last, fix an
+      edge, knife, pen), flattening layer + basting, less pull on a side over an earlier
+      colour, contour/spiral fills ("Fill rows"), and Step 4 (several direction lines,
+      sized lock stitches, thread ends and trims, stop before a part, styles, mirror,
+      repeat, grid). 461 tests pass; bench unchanged at 8.93.
 - [x] 12-10: studied wilcom.com (Lauren sent the link): what we match, ranked gaps.
 - [x] 12-09: turning fills: fill rows bend with long curved bands (`turning.py`), with a
       training session first, 14 tests, two new bench designs (rainbow, fish). Pushed 12-09 ("Push it").
