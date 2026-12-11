@@ -1150,7 +1150,7 @@ def _block(poly: Polygon) -> dict | None:
             "right": center + half[:, None] * n, "outline": rect}
 
 
-def _fit_fills_to_lines(objects: list) -> None:
+def _fit_fills_to_lines(objects: list, order: list | None = None) -> None:
     """Where a color area is bordered by line art (a roof inside the building's outline), it
     is made to end exactly under those lines. The traced area stops at the edge of the
     drawn line and the line is straightened and sewn a thread wide, so otherwise the color
@@ -1170,6 +1170,7 @@ def _fit_fills_to_lines(objects: list) -> None:
     if not faces:
         return
     tree = STRtree(faces)
+    rank = {c: n for n, c in enumerate(order or [])}
     for o in fills:
         poly = o["poly"]
         take = [faces[i] for i in tree.query(poly)
@@ -1181,6 +1182,29 @@ def _fit_fills_to_lines(objects: list) -> None:
             continue
         if new.intersection(poly).area < 0.75 * poly.area or new.area > 1.5 * poly.area:
             continue
+        # The area's own openings stay open when what is in them is sewn before this fill,
+        # or not sewn at all (the whites of an eye ringed by a satin, bare fabric): only the
+        # fill's edge moves under the lines. Filled in, the opening would be sewn shut over
+        # them. An opening for a detail sewn later (a black nose, small lettering) may close:
+        # the fill runs on under it and the detail sews on top, as before.
+        mine = rank.get(o["color"], -1)
+        later = unary_union([q["poly"] if q["kind"] == "fill" else q.get("outline")
+                             for q in objects if q is not o and rank.get(q["color"], -1) > mine
+                             and (q["kind"] == "fill" or q.get("outline") is not None)])
+        holes = []
+        for h in (Polygon(r) for r in poly.interiors):
+            if h.area < 1.0 or 2.0 * h.area / max(h.length, 1e-6) < SEW_ON_TOP_STROKE_MM:
+                continue
+            if h.intersection(new).area < 0.5 * h.area:
+                continue
+            if not later.is_empty and h.intersection(later).area >= SEW_ON_TOP_COVER * h.area:
+                continue                                  # sewn on top: the fill may run under
+            holes.append(h)
+        if holes:
+            cut = [q for q in polygons_of(new.difference(unary_union(holes)).buffer(0))]
+            if not cut:
+                continue
+            new = max(cut, key=lambda q: q.area)
         o["poly"], o["area_mm2"] = new, float(new.area)
 
 
@@ -1920,7 +1944,7 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
     _match_mirrors(objects, bounds)
     _match_mirror_lines(objects, bounds, rules.get("satin_net_min_mm", 1.1))
     _same_weight_rows(objects)
-    _fit_fills_to_lines(objects)
+    _fit_fills_to_lines(objects, order)
 
     if debug_dir is not None and objects:
         debug_picture(objects, debug_dir)

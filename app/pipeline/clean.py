@@ -21,6 +21,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import outlined
 from .common import BG, PipelineError, save_debug
 
 MERGE_DELTA_E = 9.0     # colors closer than this are treated as the same color
@@ -319,6 +320,21 @@ def run(intake: dict, fit_w_mm: float, fit_h_mm: float, rules: dict,
             if L > 65 and math.hypot(a, b) < 15 and area(c) < 0.05 * total and darker                     and thin < THIN_SHARE:
                 fade(c)
 
+    # 5b. outlined art (a cartoon, clip art): each area closed in by the dark outline becomes
+    #     one colour, so shading, gradients and the soft halo beside the line don't turn
+    #     into extra threads and scraps of stitching. Real second colours stay.
+    flat = {"found": False, "areas": 0, "changed": 0, "on": bool(rules.get("flatten_outlined", True))}
+    if not flat["on"] and len(alive) > 2:
+        flat["found"] = outlined.find(cmap, centers, alive, bg_id, fg, ppm) is not None
+    elif len(alive) > 2:
+        flat.update(outlined.flatten(cmap, lab, centers, alive, bg_id, fg, ppm))
+        for a, b, limit in flat.pop("pairs", []):
+            if a in alive and b in alive and bg_id not in (a, b) and a != b \
+                    and float(np.linalg.norm(centers[a] - centers[b])) < limit:
+                merge(a, b) if area(a) >= area(b) else merge(b, a)
+        for c in [c for c in alive if c != bg_id and area(c) == 0]:
+            alive.remove(c)
+
     found = {"present": False, "sewn": False}
 
     def enclosed_background():
@@ -444,7 +460,7 @@ def run(intake: dict, fit_w_mm: float, fit_h_mm: float, rules: dict,
     inside_color = ids.index(inside_label) if inside_label in ids else None
     result = {"labels": out, "palette": palette, "ppm": float(ppm), "inside_color": inside_color,
               "has_background": bool(alpha_w is not None or bg_id is not None),
-              "inside": dict(found), "squeezed": squeezed}
+              "inside": dict(found), "squeezed": squeezed, "outlined": flat}
     if debug_dir is not None:
         dbg = render(result, checker=True)
         save_debug(debug_dir, "04_clean.png", dbg[:, :, ::-1])
