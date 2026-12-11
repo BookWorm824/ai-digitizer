@@ -17,7 +17,8 @@ from typing import Callable
 from .. import ai, config, threads
 from shapely.ops import unary_union
 
-from . import (aiplan, analyze, classify, clean, edits as edits_stage, export, handwork, intake, ith, simplify,
+from . import (aiplan, analyze, applique, classify, clean, edits as edits_stage, export, handwork, intake, ith,
+               simplify,
                lettering, optimize, sequence, stitch, validate, vectorize)
 from .common import PipelineError, hex_of
 
@@ -132,6 +133,7 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                  fit_w_mm: float = 88.9, fit_h_mm: float = 88.9, fabric_id: str = "tshirt",
                  max_colors: int | None = None, overrides: dict | None = None,
                  density: int = 0, hints: dict | None = None, inside: str = "auto",
+                 shading: str = "auto",
                  edits: list | None = None, project: dict | None = None,
                  letters: str = "auto", ai_assist: bool = False, ai_review: bool = True,
                  garment: str | None = None, prep: dict | None = None,
@@ -162,6 +164,8 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         rules["drop_text_mm"] = 0.0 if v < 0 else v
     if inside in ("sew", "open"):       # the user's own choice for blank areas inside the design
         rules["sew_enclosed_background"] = inside == "sew"
+    if shading == "keep":               # outlined art: keep the shades as their own colours
+        rules["flatten_outlined"] = False
     if garment:                         # "#rrggbb": decides whether blank areas need thread
         try:
             v = int(garment.lstrip("#")[:6], 16)
@@ -193,6 +197,7 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         rules = dict(kept["rules"])
         classified, palette0, ref = _copy_classified(kept["classified"]), kept["palette"], kept["ref"]
         cleaned_inside, ai_info = kept["inside"], dict(kept["ai_info"])
+        cleaned_outlined = kept.get("outlined")
         ai_plan = vec = None
     else:
         say("intake")
@@ -252,6 +257,7 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         bx0, by0, bx1, by1 = vec["bounds"]
         ref = max(bx1 - bx0, by1 - by0)         # what click positions are fractions of
         cleaned_inside = cleaned["inside"]
+        cleaned_outlined = cleaned.get("outlined")
 
     late = {"baste": prep.get("baste") if prep.get("baste") in ("outline", "box") else "off",
             "knockdown_raise_letters": bool(prep.get("raise_letters")),
@@ -268,12 +274,20 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         say("stitch")
         r = dict(rules, **(classified.get("rules_over") or {}))   # the user's own ties and trims
         stitched = stitch.run(classified, r, debug_dir)
-        if not stitched["objects"]:
+        fabric_parts = applique.pieces_of(classified["objects"])
+        if not stitched["objects"] and not fabric_parts:
             raise PipelineError(
                 "Everything in this picture is too small to stitch at this size. Try a bigger size.")
         say("sequence")
-        plan = sequence.run(stitched, palette, r, classified["order"], debug_dir,
-                            fixed=bool(classified.get("order_fixed")))
+        if stitched["objects"]:
+            plan = sequence.run(stitched, palette, r, classified["order"], debug_dir,
+                                fixed=bool(classified.get("order_fixed")))
+        else:                               # every part is fabric: only the appliqué steps
+            plan = {"blocks": [], "stitch_count": 0, "trims": 0, "color_changes": 0,
+                    "bounds": (0.0, 0.0, 0.0, 0.0), "stops_at_change": [], "ends": {}}
+        if fabric_parts:                    # appliqué: outline, stop, tack-down, border
+            plan, pieces = applique.add(plan, classified["objects"], palette, classified["order"], r)
+            plan["applique"] = pieces
         return classified, palette, applied, stitched, plan
 
     base = classified                       # the design before the user's own changes
@@ -301,6 +315,7 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         with _PREP_LOCK:
             _PREP[key] = {"rules": dict(rules), "classified": _copy_classified(base),
                           "palette": list(palette0), "ref": ref, "inside": cleaned_inside,
+                          "outlined": cleaned_outlined,
                           "ai_info": dict(ai_info)}
             while len(_PREP) > PREP_KEEP:
                 _PREP.popitem(last=False)
@@ -395,6 +410,10 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                   "hoop": check["hoop"]["name"] if check["hoop"] else None},
         "density": density,
         "inside": cleaned_inside,
+        # outlined art (a cartoon): was shading taken out, and can the user ask for it back
+        "outlined": {"found": bool((cleaned_outlined or {}).get("found")),
+                     "on": bool((cleaned_outlined or {}).get("on", True)),
+                     "changed": bool((cleaned_outlined or {}).get("changed"))},
         "prep": {"flatten": bool(rules.get("knockdown")),
                  "deep": int(rules.get("knockdown_layers", 1)) >= 2,
                  "fabric_flattens": bool(fabric.get("rules", {}).get("knockdown")),
@@ -431,6 +450,10 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         "areas": edits_stage.areas(classified["objects"], palette, classified.get("rows"), rules,
                                    plan.get("ends")),
         "edit_notes": classified.get("edit_notes", []),
+        "applique": None if not plan.get("applique") else {
+            "pieces": plan["applique"], "steps": applique.steps(plan["applique"]),
+            "size_in": applique.size_in(plan["applique"]),
+            "cut_first": any(p["how"] == "precut" for p in plan["applique"])},
         "ai_digitize": ai_info,
         "lettering": {"rows": len(classified.get("rows", [])),
                       "retyped": sum(1 for r in classified.get("rows", []) if r.get("text")),
@@ -439,7 +462,9 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
         "ref": round(ref, 3),
         "edits_applied": applied,
         "blocks": [{"hex": hex_of(b["rgb"]),
-                    "segments": [[round(v, 2) for p in sg for v in p] for sg in b["segments"]]}
+                    "segments": [[round(v, 2) for p in sg for v in p] for sg in b["segments"]],
+                    **({"applique": b["applique"]} if b.get("applique") else {}),
+                    **({"fabric": b["fabric"]} if b.get("fabric") else {})}
                    for b in plan["blocks"]],
         "bounds": [round(v, 2) for v in plan["bounds"]],
         "files": written["files"],

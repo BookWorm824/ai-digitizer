@@ -287,6 +287,13 @@ ruler, box-selecting stitches, "make the same size", panning while a tool is ope
    Still to do: words along any drawn line, more monogram frames, several lines at once.
 5. Appliqué: placement line, tack-down and cover stitch, plus cut files for Cricut and
    ScanNCut.
+   **Built 12-11 overnight (committed, not pushed):** click a filled part > "Fabric piece".
+   The machine sews an outline, stops for the fabric, tacks it down and sews a satin border
+   with mitred corners. Three ways: cut it first (with a cut file 1 mm bigger than the
+   outline for Cricut and ScanNCut, and shapes to print), trim it in the hoop, or raw
+   edge. Details inside sew on top of the fabric; no border where a later part covers the
+   edge. Still to do: zigzag and blanket-stitch edges, fabric pieces that overlap each
+   other, a Silhouette (DXF) cut file.
 6. Splitting big designs over several hoopings.
 7. Picture clean-up: an area closed in by a black outline becomes one colour.
 8. Diagonal return rows in turning fills; negative underlay inset where columns join.

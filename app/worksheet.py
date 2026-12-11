@@ -28,8 +28,10 @@ def plan_of(result: dict) -> dict:
     for b in result["blocks"]:
         h = b["hex"].lstrip("#")
         rgb = tuple(int(h[k:k + 2], 16) for k in (0, 2, 4))
-        blocks.append({"rgb": rgb, "segments": [list(zip(s[0::2], s[1::2])) for s in b["segments"]]})
-    return {"blocks": blocks, "bounds": tuple(result["bounds"])}
+        blocks.append({"rgb": rgb, "segments": [list(zip(s[0::2], s[1::2])) for s in b["segments"]],
+                       "applique": b.get("applique"), "fabric": b.get("fabric")})
+    return {"blocks": blocks, "bounds": tuple(result["bounds"]),
+            "applique": (result.get("applique") or {}).get("pieces") or []}
 
 
 def _rgb(hex_color: str) -> tuple:
@@ -134,6 +136,7 @@ def build_pdf(result: dict, preview_png: Path, brand_id: str = threads.DEFAULT_B
 
     # notes
     notes = list(result["fabric"].get("notes", []))
+    notes += list((result.get("applique") or {}).get("steps") or [])
     notes += [msg["text"] for msg in result["check"]["messages"]]
     if notes and y > m + 40:
         y -= 6

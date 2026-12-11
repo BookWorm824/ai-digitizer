@@ -62,6 +62,7 @@ RULES: dict = {
     "trim_jump_mm": 2.5,          # jumps longer than this get a trim (Bernina 2, Wilcom 3)
     "max_colors": 6,
     "sew_enclosed_background": "auto",
+    "flatten_outlined": True,     # outlined art (cartoons): one colour per closed-in area
     "hoop_margin_mm": 5.0,
     # Underlay
     "underlay": True,             # master switch for underlay

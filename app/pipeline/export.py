@@ -104,7 +104,12 @@ def render_preview(plan: dict, px_per_mm: float = 10.0, fabric_rgb=(238, 236, 23
     # drawn stitch by stitch (or in runs of stitches) lands on the thread sewn just before
     # it, which streaks satin columns and draws dark lines across fills that aren't there.
     drawn = []
+    # Appliqué fabric is a flat piece of cloth laid when its stop is reached: it covers
+    # what was sewn before it (its own outline too) and the rest sews on top.
+    fabric_pieces = plan.get("applique") or []
     for block in plan["blocks"]:
+        if block.get("fabric") and fabric_pieces:
+            drawn.append((None, [fabric_pieces[n] for n in block["fabric"] if n < len(fabric_pieces)]))
         rgb = np.array(block["rgb"], dtype=float)
         shade = tuple(int(v) for v in (rgb * 0.45 * 0.7 + np.array(fabric_rgb) * 0.3)[::-1])
         for seg in block["segments"]:
@@ -117,6 +122,21 @@ def render_preview(plan: dict, px_per_mm: float = 10.0, fabric_rgb=(238, 236, 23
                          lw, cv2.LINE_AA)
             drawn.append((rgb, pairs))
     for rgb, pairs in drawn:
+        if rgb is None:
+            for piece in pairs:
+                h = piece["hex"].lstrip("#")
+                cloth = np.array([int(h[n:n + 2], 16) for n in (0, 2, 4)], dtype=float)
+                rings = [np.round(to_px(list(zip(r[0::2], r[1::2])))).astype(np.int32)
+                         for r in piece["rings"]]
+                if not rings:
+                    continue
+                mask = np.zeros(img.shape[:2], np.uint8)
+                cv2.fillPoly(mask, rings, 255, cv2.LINE_AA)        # even-odd: holes stay open
+                edge = (np.roll(mask, (off * 2, off * 2), axis=(0, 1)) > 0) & (mask == 0)
+                img[edge] = (img[edge] * 0.82).astype(np.uint8)
+                tone = cloth * 0.93 + np.array(fabric_rgb, dtype=float) * 0.07
+                img[mask > 127] = tuple(int(v) for v in tone[::-1])
+            continue
         # the sheen is a share of the thread's own brightness: black thread has little, and a
         # bright streak down every black stitch made solid black fills look hatched
         sheen_part = 0.08 + 0.22 * float(rgb.mean()) / 255.0

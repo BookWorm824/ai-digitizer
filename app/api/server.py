@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import (__version__, ai, chatgpt, cleanup, config, ith_docs, projects, settings, threads,
                 worksheet)
-from ..pipeline import ith
+from ..pipeline import applique, ith
 from ..pipeline import PipelineError, run_pipeline
 
 MAX_UPLOAD = 40 * 1024 * 1024
@@ -275,6 +275,7 @@ async def create_job(cleanup_id: str | None = Form(None), version: str = Form("l
                      size: str = Form("left_chest"), custom_in: float | None = Form(None),
                      fabric: str = Form("tshirt"), size_in: float | None = Form(None),
                      density: int = Form(0), inside: str = Form("auto"),
+                     shading: str = Form("auto"),
                      drop_text_mm: float = Form(0.0), letters: str = Form("auto"),
                      ai_assist: str = Form("auto"), garment: str = Form(""),
                      edits: str = Form("[]"), prep: str = Form("{}")):
@@ -329,6 +330,7 @@ async def create_job(cleanup_id: str | None = Form(None), version: str = Form("l
         result = run_pipeline(get_data(say), config.data_dir() / "jobs" / job_id, name,
                               fit_w_mm=fit[0], fit_h_mm=fit[1], fabric_id=fabric,
                               max_colors=colors, density=density, hints=hints, inside=inside,
+                              shading=shading,
                               edits=edit_list, project=made, progress=say, letters=letters,
                               ai_assist=assist, garment=garment or None, prep=prep_opts,
                               reuse=True,
@@ -465,6 +467,11 @@ def all_files(job_id: str, brand: str = threads.DEFAULT_BRAND, machine: str = ""
         z.writestr(f"{name} worksheet.pdf", _worksheet(job, brand, machine))
         z.write(job["paths"]["preview"], f"{name} preview.png")
         z.writestr(f"{name} mockup.png", worksheet.build_mockup(job["result"], color))
+        fabric = (job["result"].get("applique") or {}).get("pieces")
+        if fabric:
+            z.writestr(f"{name} fabric pieces (Cricut).svg", applique.cut_svg(fabric, 72.0))
+            z.writestr(f"{name} fabric pieces (ScanNCut).svg", applique.cut_svg(fabric, 96.0))
+            z.writestr(f"{name} fabric pieces to print.pdf", ith_docs.fabric_pdf(job["result"]))
         if job["result"].get("project"):
             z.writestr(f"{name} instructions.pdf", ith_docs.instructions_pdf(job["result"]))
             z.writestr(f"{name} cutting templates.pdf", ith_docs.templates_pdf(job["result"]))
@@ -477,6 +484,31 @@ def all_files(job_id: str, brand: str = threads.DEFAULT_BRAND, machine: str = ""
                         z.write(path, f"{name} {key}.{fmt}")
     return Response(buf.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{name} - all files.zip"'})
+
+
+CUT_FILES = {"cricut": (72.0, "Cricut"), "scanncut": (96.0, "ScanNCut")}
+
+
+@app.get("/api/jobs/{job_id}/fabric/{kind}")
+def fabric_file(job_id: str, kind: str, mirror: bool = False):
+    """An appliqué design's fabric pieces: a cut file for a cutting machine (Cricut reads
+    72 units to the inch, ScanNCut 96), or the shapes to print and cut by hand."""
+    job = _done_job(job_id)
+    pieces = (job["result"].get("applique") or {}).get("pieces")
+    if not pieces:
+        raise HTTPException(404, "This design has no fabric pieces.")
+    name = job["result"]["name"]
+    flip = " mirrored" if mirror else ""
+    if kind == "print":
+        fname = f"{name} fabric pieces to print{flip}.pdf"
+        return Response(ith_docs.fabric_pdf(job["result"], mirror), media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+    if kind not in CUT_FILES:
+        raise HTTPException(404, "That file isn't made.")
+    per_inch, label = CUT_FILES[kind]
+    fname = f"{name} fabric pieces ({label}){flip}.svg"
+    return Response(applique.cut_svg(pieces, per_inch, mirror), media_type="image/svg+xml",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 
 def _project_job(job_id: str) -> dict:

@@ -179,8 +179,28 @@
                 <button type="button" data-look="fill"><b>Flat and woven</b><small>fill</small></button>
                 <button type="button" data-look="outline"><b>Outline only</b><small>a line round it</small></button>
                 <button type="button" data-look="omit"><b>Don't sew</b><small>leave it out</small></button>
+                <button type="button" data-look="applique"><b>Fabric piece</b><small>appliqué: far fewer stitches</small></button>
               </div>
               <ul id="areaWhy" class="cardWhy" hidden></ul>
+              <div id="fabricRow" class="fabricRow" hidden>
+                <span class="cardLabel">Fabric piece</span>
+                <label>How the fabric is cut
+                  <select id="fabricHow">
+                    <option value="precut">Cut it first (easiest)</option>
+                    <option value="trim">Trim it in the hoop</option>
+                    <option value="raw">Raw edge, no border</option>
+                  </select></label>
+                <label id="fabricWidthRow">Border width
+                  <select id="fabricWidth">
+                    <option value="2.5">2.5 mm (narrow)</option>
+                    <option value="3">3 mm</option>
+                    <option value="3.5">3.5 mm</option>
+                    <option value="4">4 mm (usual)</option>
+                    <option value="5">5 mm</option>
+                    <option value="6">6 mm (wide)</option>
+                  </select></label>
+                <p id="fabricHint" class="hint"></p>
+              </div>
               <div id="areaTurnRow" class="cardRow">
                 <span class="cardLabel">Stitch direction</span>
                 <button id="areaTurn" type="button">Turn the stitches</button>
@@ -391,6 +411,10 @@
             </select>
           </div>
           <p id="lettersHint" class="hint" hidden></p>
+          <label id="shadingRow" class="check" hidden>
+            <input id="shadingBox" type="checkbox">
+            <span>One color for each outlined area (leave out the shading)</span>
+          </label>
           <label id="insideRow" class="check" hidden>
             <input id="insideBox" type="checkbox">
             <span>Sew the blank areas inside the design</span>
@@ -465,9 +489,20 @@
       <div class="downloadBox">
         <a id="downloadBtn" class="primary big" href="#" download>Download</a>
         <p id="downloadNote" class="hint"></p>
+        <div id="fabricBox" class="fabricBox" hidden>
+          <b>This design has fabric pieces (appliqué)</b>
+          <p id="fabricSize"></p>
+          <ol id="fabricSteps"></ol>
+          <label class="check"><input id="fabricMirror" type="checkbox"> Mirror the fabric shapes (for tracing on the paper back of fusible web)</label>
+        </div>
         <div class="extras">
           <a id="instructionsBtn" class="btn" href="#" download hidden>Step-by-step instructions (PDF)</a>
           <a id="templatesBtn" class="btn" href="#" download hidden>Cutting templates (PDF)</a>
+          <span id="fabricLinks" class="fabricLinks" hidden>
+            <a id="fabricCricut" class="btn" href="#" download>Fabric cut file: Cricut (SVG)</a>
+            <a id="fabricScan" class="btn" href="#" download>Fabric cut file: ScanNCut (SVG)</a>
+            <a id="fabricPrint" class="btn" href="#" download>Fabric shapes to print (PDF)</a>
+          </span>
           <span id="extraLinks"></span>
           <a id="worksheetBtn" class="btn" href="#" download>Worksheet (PDF)</a>
           <a id="mockupBtn" class="btn" href="#" download>Picture on the garment</a>

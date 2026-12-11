@@ -22,6 +22,11 @@
                                                     sew the area another way: "smooth and
                                                     shiny" satin, "flat and woven" fill,
                                                     outline only, or not at all
+  {"type": "look",    "at": [u, v], "look": "applique"}   fabric instead of stitches: an
+                                                    outline, a stop to lay the fabric, a
+                                                    tack-down and a satin border (applique.py)
+  {"type": "applique", "at": [u, v], "how": "precut" | "trim" | "raw", "width": mm}
+                                                    an appliqué part's own choices
   {"type": "angle",   "at": [u, v], "deg": a}       turn a fill's stitches to `a` degrees
                                                     (the engine's own measure: rows run at
                                                     `a` from the x axis, y pointing down)
@@ -76,7 +81,7 @@ import numpy as np
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import split as split_geom, unary_union
 
-from . import classify, handwork, lettering, turning
+from . import applique, classify, handwork, lettering, turning
 from .common import hex_of, polygons_of
 
 TEXT_GROUP = 10000          # sewing-order groups for added words, after retyped rows
@@ -124,6 +129,8 @@ def width_of(obj: dict) -> float:
 
 
 def look_of(obj: dict) -> str:
+    if obj.get("applique"):
+        return "applique"
     if obj["kind"] == "satin":
         return "satin"
     if obj["kind"] == "run":
@@ -153,7 +160,16 @@ def looks(obj: dict, rules: dict) -> dict:
     outline = None
     if obj["kind"] == "run":
         outline = "It's already a line."
-    return {"satin": satin, "fill": fill, "outline": outline}
+    # fabric instead of stitches (appliqué): filled parts big enough to cut and border
+    if obj.get("text_row") is not None or obj.get("seq") is not None:
+        fabric = "Words are sewn in thread."
+    elif obj["kind"] != "fill":
+        fabric = "Only filled parts can be fabric. Choose Flat and woven first."
+    elif obj.get("texture"):
+        fabric = "This part is a texture, sewn in thread."
+    else:
+        fabric = applique.why_not(obj["poly"])
+    return {"satin": satin, "fill": fill, "outline": outline, "applique": fabric}
 
 
 def _as_satin(obj: dict, rules: dict) -> list | None:
@@ -712,6 +728,17 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
                     del objects[n]
                 elif look == "outline":
                     kind = "outline"            # handled below, the same as "Outline only"
+                elif look == "applique":
+                    if obj.get("applique"):
+                        continue
+                    reason = looks(obj, rules)["applique"]
+                    if reason:
+                        notes.append({"index": n_edit, "text": reason})
+                        continue
+                    o2 = {k: v for k, v in obj.items()
+                          if k not in ("pattern", "dirs", "angle", "custom", "entry", "exit")}
+                    o2["applique"] = {"how": "precut", "width": applique.COVER_MM}
+                    objects[n] = o2
                 elif look in ("satin", "fill") and look_of(obj) != look:
                     reason = looks(obj, rules)[look]
                     new = None if reason else (_as_satin(obj, rules) if look == "satin"
@@ -730,8 +757,22 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
                 if kind != "outline":
                     applied += 1
                     continue
+            if kind == "applique":
+                # an appliqué part's own choices: how the fabric is cut, the border's width
+                if not obj.get("applique"):
+                    continue
+                cur = dict(obj["applique"])
+                if e.get("how") in applique.HOWS:
+                    cur["how"] = e["how"]
+                if e.get("width") is not None:
+                    cur["width"] = _clamp(e["width"], applique.COVER_RANGE_MM)
+                if cur == obj["applique"]:
+                    continue
+                objects[n] = dict(obj, applique=cur)
+                applied += 1
+                continue
             if kind == "angle":
-                if obj["kind"] != "fill":
+                if obj["kind"] != "fill" or obj.get("applique"):
                     notes.append({"index": n_edit, "text": "Only filled areas can be turned. Satin follows its own shape."})
                     continue
                 o2 = dict(obj, angle=float(e["deg"]) % 180.0)
@@ -761,6 +802,7 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
             continue                            # a malformed edit is skipped, never fatal
     if any(o.get("placed") or o.get("drawn") for o in objects):
         objects = handwork.trim_under(objects, order, rules)
+    advice.extend(applique.advice(objects))
     used = {o["color"] for o in objects}
     return (dict(classified, objects=objects, order=[c for c in order if c in used],
                  rows=list(rows.values()), edit_notes=notes, edit_advice=advice,
@@ -1023,7 +1065,7 @@ def areas(objects: list, palette: list, rows: list | None = None, rules: dict | 
         a["i"] = i
         if o.get("seq") is not None and o.get("text_row") is None:
             a["letters"] = True             # added words: never a "tiny piece"
-        own = own_values(o, rules)
+        own = None if o.get("applique") else own_values(o, rules)
         if own:
             a["own"] = own
         if ends and i in ends:
@@ -1031,13 +1073,15 @@ def areas(objects: list, palette: list, rows: list | None = None, rules: dict | 
             a["pinned"] = bool(o.get("entry") or o.get("exit"))
         if o.get("stop"):
             a["stop"] = o["stop"] if isinstance(o["stop"], str) else ""
+        if o.get("applique"):
+            a["applique"] = applique.settings(o)
         if o.get("sew_first"):
             a["sew"] = "first"
         elif o.get("sew_last"):
             a["sew"] = "last"
         if o["kind"] == "run":
             a["line"] = [round(v, 2) for xy in o["line"].coords for v in xy]
-        if o["kind"] == "fill" and not o.get("texture"):
+        if o["kind"] == "fill" and not o.get("texture") and not o.get("applique"):
             from .contour import why_not
             a["pattern"] = o.get("pattern") or "rows"
             a["patterns"] = {k: why_not(o, k) for k in ("rows", "contour", "spiral")}

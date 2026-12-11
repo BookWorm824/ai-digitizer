@@ -10,7 +10,8 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
 - **Say "push it"** to send the overnight work (12-11) to GitHub. Then run `start.bat` and
   try, on the Stitches step: Add words > Layout (round a circle, monogram); Draw with a
   right-click for a curve point; click a part > Show more > Move it / Line up with others;
-  View > Add a guide; Design > Change single stitches.
+  View > Add a guide; Design > Change single stitches; click a filled part > Fabric piece
+  (appliqué), then look at the Download step for the cut files.
 - The five rounds are pushed (12-10 late night): run `start.bat` to update, then try, on the
   Stitches step: click a part > Show more (your own numbers, Fill rows, "Use a style…",
   "Stop before it"), "Several directions" on a filled part, Design > Mirror / Repeat the
@@ -26,10 +27,13 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
 ## To do
 - [ ] **In progress overnight 12-10 to 12-11** (Lauren: "I'm going to bed for the night - keep
       going down the list and adding features - use chrome if you need internet").
-      Done so far (see Done): rest of Step 4, fill under satin borders, lettering power.
-      Now: appliqué (Step 5.5), training first. Then on down Step 5 as time allows
-      (splitting big designs, picture clean-up, diagonal return rows).
+      Done so far (see Done): rest of Step 4, fill under satin borders, lettering power,
+      appliqué (Step 5.5). Then on down Step 5 as time allows (splitting big designs,
+      picture clean-up, diagonal return rows).
       Commit locally; do NOT push until Lauren says.
+- [ ] Left from the appliqué round: zigzag (tackle twill) and blanket-stitch edges, fabric
+      pieces that overlap each other, a Silhouette (DXF) cut file, the border shifted
+      further onto the fabric.
 - [ ] Left from tonight's rounds: words along any drawn line, monogram frames, several
       lines of words at once; a guide dragged out of a ruler, box-select of stitches;
       fill rows that run alongside a border could reach less than rows that end at it.
@@ -107,6 +111,9 @@ Last updated: 2026-12-11 (overnight: Lauren went to bed, "keep going down the li
         knits, fleece and towels.
       - Lettering power (9bfdd1f): Add words > Layout: arched over, arched under, round a
         circle, two monogram layouts; size warnings; a clear gap between letters.
+      - Appliqué (Step 5.5): click a filled part > "Fabric piece". Outline, a stop to lay
+        the fabric, tack-down, satin border with mitred corners. Cut it first (cut files
+        for Cricut and ScanNCut, shapes to print), trim it in the hoop, or raw edge.
       499 tests pass; bench unchanged at 8.93. Diary: 12-11 0025 and 12-11 0121.
 - [x] **"Build the next 5 steps"** (12-10 night; pushed 2af26f2 when Lauren said "Push it").
       Step 3 (Show more: own numbers, start/end dots, colour drag, sew first/last, fix an

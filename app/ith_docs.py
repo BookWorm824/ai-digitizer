@@ -158,3 +158,58 @@ def templates_pdf(result: dict) -> bytes:
         c.showPage()
     c.save()
     return buf.getvalue()
+
+
+def fabric_pdf(result: dict, mirror: bool = False) -> bytes:
+    """The appliqué fabric pieces to print and cut by hand: one page per piece at 100% scale,
+    with a 1-inch square to check the printer didn't shrink it. `mirror` flips them, for
+    tracing onto the paper back of fusible web."""
+    pieces = (result.get("applique") or {}).get("pieces") or []
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    W, H = letter
+    m = 0.5 * inch
+    for n, piece in enumerate(pieces):
+        rings = piece["cut"]
+        xs = [v for r in rings for v in r[0::2]]
+        ys = [v for r in rings for v in r[1::2]]
+        if not xs:
+            continue
+        w, h = (max(xs) - min(xs)) * mm, (max(ys) - min(ys)) * mm
+        c.setFont("Helvetica-Bold", 15)
+        c.drawString(m, H - m - 4, f"Fabric piece {n + 1} of {len(pieces)}" + (" (mirrored)" if mirror else ""))
+        c.setFont("Helvetica", 10)
+        c.setFillColor(colors.grey)
+        c.drawString(m, H - m - 20, f"{result['name']}   ·   print at 100% (\"actual size\"), "
+                                    "not \"fit to page\"")
+        c.setFillColor(colors.black)
+        c.rect(W - m - inch, H - m - inch - 4, inch, inch)
+        c.setFont("Helvetica", 8)
+        c.drawCentredString(W - m - inch / 2, H - m - inch / 2 - 6, "1 inch")
+        c.drawCentredString(W - m - inch / 2, H - m - inch / 2 - 16, "check me")
+        room_w, room_h = W - 2 * m, H - 2 * m - 1.3 * inch
+        if w > room_w or h > room_h:
+            c.setFont("Helvetica", 12)
+            c.drawString(m, H / 2, f"This piece is bigger than one page ({w / inch:.1f} × {h / inch:.1f} in). "
+                                   "Use the cut file, or trim the fabric in the hoop instead.")
+        else:
+            ox = (W - w) / 2
+            oy = m + (room_h - h) / 2 + h                   # PDF y runs upward
+            path = c.beginPath()
+            for r in rings:
+                pts = [((max(xs) - x) if mirror else (x - min(xs)), y - min(ys))
+                       for x, y in zip(r[0::2], r[1::2])]
+                path.moveTo(ox + pts[0][0] * mm, oy - pts[0][1] * mm)
+                for x, y in pts[1:]:
+                    path.lineTo(ox + x * mm, oy - y * mm)
+                path.close()
+            c.setLineWidth(1.2)
+            c.drawPath(path)
+            c.setFont("Helvetica", 9)
+            c.drawCentredString(W / 2, m + (room_h - h) / 2 - 14,
+                                f"{w / inch:.2f} × {h / inch:.2f} in. Cut on the line"
+                                + (": it is 1 mm bigger than the stitched outline."
+                                   if piece["how"] == "precut" else "."))
+        c.showPage()
+    c.save()
+    return buf.getvalue()

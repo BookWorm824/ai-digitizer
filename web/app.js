@@ -95,6 +95,7 @@ const state = {
   sizeIn: null,             // widest side chosen on the Stitches screen (null = screen 1's)
   density: 0,               // softer (-2) .. denser (+2)
   inside: 'auto',           // blank areas inside the design: auto | sew | open
+  shading: 'auto',          // outlined art: auto (one color per area) | keep (shades stay)
   prep: { flatten: 'auto', raise_letters: false, flatten_shape: 'outline', baste: 'off' },   // holding the fabric down: flattening layer, basting
   dropTextMm: 0,            // text shorter than this is left out (a one-click fix)
   letters: 'auto',          // words: auto | retype (embroidery lettering) | trace
@@ -394,6 +395,7 @@ async function startCleanup() {
   state.sizeIn = null;                 // a new clean-up starts from screen 1's size again
   state.density = 0;
   state.inside = 'auto';
+  state.shading = 'auto';
   state.prep = { flatten: 'auto', raise_letters: false, flatten_shape: 'outline', baste: 'off' };
   state.guides = [];
   state.dropTextMm = 0;
@@ -598,6 +600,7 @@ async function startJob(force) {
   form.append('colors', String(state.colors));
   form.append('density', String(state.density));
   form.append('inside', state.inside);
+  form.append('shading', state.shading);
   form.append('prep', JSON.stringify(state.prep));
   form.append('garment', state.garment);
   form.append('drop_text_mm', String(state.dropTextMm));
@@ -682,6 +685,10 @@ function showResult() {
   renderDensityHint(r.density);
   $('#insideRow').hidden = !r.inside.present;
   $('#insideBox').checked = r.inside.sewn;
+  // outlined art: shown when shading was taken out, or when she asked to keep it
+  const ol = r.outlined || {};
+  $('#shadingRow').hidden = !(ol.found && (ol.changed || !ol.on));
+  $('#shadingBox').checked = ol.on !== false;
   renderPrep(r);
   dropFailedEdits(r);
   renderDelta(r);
@@ -713,7 +720,7 @@ function applyFix(set, label = 'The fix') {
 // you like (the last 50). Each step remembers the choices from before it, and the stitches
 // are made again from those choices (quick, because the prepared design is kept).
 const HISTORY_MAX = 50;
-const HISTORY_KEYS = ['colors', 'sizeIn', 'density', 'inside', 'prep', 'dropTextMm', 'letters', 'aiAssist', 'edits'];
+const HISTORY_KEYS = ['colors', 'sizeIn', 'density', 'inside', 'shading', 'prep', 'dropTextMm', 'letters', 'aiAssist', 'edits'];
 const copy = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 function snapshot(label) {
@@ -825,8 +832,10 @@ function renderUndo() {
 const EDIT_LABELS = {
   color: 'Change color', recolor: 'Thread color', outline: 'Outline only', delete: 'Delete',
   retype: 'Retype the words', text: 'Add words', angle: 'Turn the stitches', tiny: 'Remove tiny pieces',
+  applique: 'Fabric piece',
 };
-const LOOK_LABELS = { satin: 'Smooth and shiny', fill: 'Flat and woven', outline: 'Outline only', omit: "Don't sew" };
+const LOOK_LABELS = { satin: 'Smooth and shiny', fill: 'Flat and woven', outline: 'Outline only', omit: "Don't sew",
+  applique: 'Fabric piece' };
 
 function shade(hex, amount) {
   const n = parseInt(hex.slice(1), 16);
@@ -912,6 +921,31 @@ function resetDrawing() {
   sim.drawn = 0;
   sim.cursor = { b: 0, sg: 0, p: 0 };
   sim.last = null;
+  sim.laid = -1;
+}
+
+// Appliqué fabric: a flat piece of cloth laid when the machine reaches its stop. It covers
+// what was sewn before it (its own outline too); the rest sews on top.
+function layFabric(ctx, ids, P, alpha) {
+  const pieces = (state.result.applique && state.result.applique.pieces) || [];
+  for (const id of ids) {
+    const piece = pieces[id];
+    if (!piece) continue;
+    ctx.save();
+    ctx.beginPath();
+    for (const ring of piece.rings) {
+      for (let q = 0; q < ring.length; q += 2) {
+        const [x, y] = P(ring[q], ring[q + 1]);
+        if (q === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = piece.hex;
+    if (alpha === 1) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 0.25 * sim.s; ctx.shadowOffsetX = ctx.shadowOffsetY = 0.12 * sim.s; }
+    ctx.fill('evenodd');
+    ctx.restore();
+  }
 }
 
 // Add stitches to the big picture until `n` of them are drawn.
@@ -933,6 +967,10 @@ function drawTo(n) {
   g.lineCap = 'round';
   while (sim.drawn < n && c.b < r.blocks.length) {
     const block = r.blocks[c.b];
+    if (block.fabric && sim.laid < c.b) {
+      layFabric(t, block.fabric, (x, y) => [x * s + sim.ox, y * s + sim.oy], 1);
+      sim.laid = c.b;
+    }
     const seg = block.segments[c.sg];
     if (!seg) { c.b += 1; c.sg = 0; c.p = 0; continue; }
     const points = seg.length / 2;
@@ -1066,6 +1104,7 @@ function drawPlain(ctx) {
   ctx.lineJoin = 'round';
   for (const b of r.blocks) {
     if (left <= 0) break;
+    if (b.fabric) layFabric(ctx, b.fabric, P, 0.3);
     ctx.strokeStyle = b.hex;
     ctx.lineWidth = Math.max(0.6, 1 * dpr / view.z);
     for (const seg of b.segments) {
@@ -1687,6 +1726,10 @@ function setupScreen3() {
     const on = e.target.checked;
     change('Blank areas inside', () => { state.inside = on ? 'sew' : 'open'; });
   });
+  $('#shadingBox').addEventListener('change', (e) => {
+    const on = e.target.checked;
+    change('Shading', () => { state.shading = on ? 'auto' : 'keep'; });
+  });
   $('#fewer').addEventListener('click', () => changeColors(-1));
   $('#more').addEventListener('click', () => changeColors(1));
   $('#back3').addEventListener('click', () => { state.runToken++; go(2); showCleanup(); });
@@ -1810,6 +1853,11 @@ function setupScreen3() {
     if (!b || b.disabled || !picked || b.classList.contains('on')) return;
     addEdit({ type: 'look', at: picked.at, look: b.dataset.look });
   });
+  $('#fabricHow').addEventListener('change', (e) => picked
+    && addEdit({ type: 'applique', at: picked.at, how: e.target.value }));
+  $('#fabricWidth').addEventListener('change', (e) => picked
+    && addEdit({ type: 'applique', at: picked.at, width: Number(e.target.value) }));
+  $('#fabricMirror').addEventListener('change', renderDownload);
   $('#areaTurn').addEventListener('click', () => picked && startTurn(picked));
   $('#areaAuto').addEventListener('click', () => picked && backToAuto(picked.area));
   $('#turnDone').addEventListener('click', finishTurn);
@@ -1832,8 +1880,14 @@ function setupScreen3() {
 // with a one-line reason, where they would sew badly), the stitch direction, its thread,
 // and "Back to automatic" for anything changed on it by hand.
 const LOOK_NAMES = { satin: 'Smooth and shiny (satin)', fill: 'Flat and woven (fill)',
-  line: 'A line', outline: 'Outline only' };
-const LOOK_SHORT = { satin: 'Smooth and shiny', fill: 'Flat and woven', outline: 'Outline only' };
+  line: 'A line', outline: 'Outline only', applique: 'A fabric piece (appliqué)' };
+const LOOK_SHORT = { satin: 'Smooth and shiny', fill: 'Flat and woven', outline: 'Outline only',
+  applique: 'Fabric piece' };
+const FABRIC_HINTS = {
+  precut: 'The machine sews an outline and stops. You lay the cut piece on it, and it is tacked down and bordered. The cut file is on the Download step.',
+  trim: 'The machine sews an outline and stops. You lay fabric over it; after the tack-down it stops again so you can trim close to the stitching.',
+  raw: 'The machine sews an outline and stops. You lay fabric over it and one bold line holds it. Trim close afterwards; the edge frays a little, on purpose.',
+};
 // (the engine's angle: rows at `a` degrees from across, measured with y pointing down; on
 // screen that is turning clockwise, so the card shows it the usual way, anticlockwise)
 const shownDeg = (a) => Math.round((180 - a + 180) % 180);
@@ -1891,9 +1945,21 @@ function openCard(hit, clientX, clientY) {
     b.disabled = !on && !!reason;
     b.title = reason || '';
     b.setAttribute('aria-pressed', String(on));
-    if (reason && !on && k !== 'outline') why.append(el('li', '', `${LOOK_SHORT[k]}: ${reason}`));
+    // (why a part can't be fabric is only said for filled parts: for a line it's obvious)
+    if (reason && !on && k !== 'outline' && (k !== 'applique' || a.look === 'fill')) {
+      why.append(el('li', '', `${LOOK_SHORT[k]}: ${reason}`));
+    }
   }
   why.hidden = !why.children.length;
+  const fab = a.applique;
+  $('#fabricRow').hidden = !fab;
+  if (fab) {
+    $('#fabricHow').value = fab.how;
+    $('#fabricWidth').value = String(fab.width);
+    $('#fabricWidthRow').hidden = fab.how === 'raw';
+    $('#fabricHint').textContent = FABRIC_HINTS[fab.how] || '';
+  }
+  $('#areaMore').hidden = !!fab && !a.own;
   $('#areaTurnRow').hidden = a.look !== 'fill' || a.angle == null;
   $('#areaTurn').textContent = a.angle == null ? 'Turn the stitches'
     : `Turn the stitches (now ${shownDeg(a.angle)}°${a.auto ? ', automatic' : ''})`;
@@ -2171,6 +2237,22 @@ function renderDownload() {
   $('#zipBtn').href = `api/jobs/${state.jobId}/all.zip?${q}`;
   $('#instructionsBtn').hidden = !r.project;
   $('#templatesBtn').hidden = !r.project || r.project.pieces.length === 0;
+  const fab = r.applique;
+  $('#fabricBox').hidden = !fab;
+  $('#fabricLinks').hidden = !fab;
+  if (fab) {
+    const flip = $('#fabricMirror').checked ? '?mirror=true' : '';
+    $('#fabricCricut').href = `api/jobs/${state.jobId}/fabric/cricut${flip}`;
+    $('#fabricScan').href = `api/jobs/${state.jobId}/fabric/scanncut${flip}`;
+    $('#fabricPrint').href = `api/jobs/${state.jobId}/fabric/print${flip}`;
+    const [fw, fh] = fab.size_in;
+    $('#fabricSize').textContent = `${fab.pieces.length === 1 ? 'The fabric piece is' : `The ${fab.pieces.length} fabric pieces together are`} `
+      + `${fw} × ${fh} in. After opening the cut file in your cutting machine's program, check it shows this size.`
+      + (Math.max(fw, fh) > 12 ? ' That is bigger than a 12 × 12 in cutting mat: trim it in the hoop instead.' : '');
+    const ol = $('#fabricSteps');
+    ol.innerHTML = '';
+    for (const t of fab.steps) ol.append(el('li', '', t));
+  }
   const extra = $('#extraLinks');
   extra.innerHTML = '';
   for (const [key, e] of Object.entries((r.project && r.project.extras) || {})) {
@@ -2275,7 +2357,7 @@ async function saveProject() {
   form.append('job_id', state.jobId);
   form.append('settings_json', JSON.stringify({
     version: state.version, colors: state.colors, sizeIn: state.sizeIn, density: state.density,
-    inside: state.inside, prep: state.prep, edits: state.edits, garment: state.garment, letters: state.letters,
+    inside: state.inside, shading: state.shading, prep: state.prep, edits: state.edits, garment: state.garment, letters: state.letters,
     aiAssist: state.aiAssist, dropTextMm: state.dropTextMm, guides: state.guides || [],
     past: state.past.slice(-30), future: state.future.slice(-30),     // undo works after reopening
   }));
@@ -2362,6 +2444,7 @@ async function openProject(id) {
     state.sizeIn = st.sizeIn || null;
     state.density = st.density || 0;
     state.inside = st.inside || 'auto';
+    state.shading = st.shading === 'keep' ? 'keep' : 'auto';
     state.prep = st.prep && typeof st.prep === 'object' ? st.prep : { flatten: 'auto', raise_letters: false, flatten_shape: 'outline', baste: 'off' };
     state.edits = Array.isArray(st.edits) ? st.edits : [];
     state.letters = st.letters || 'auto';

@@ -52,7 +52,7 @@ def test_every_area_says_how_it_is_sewn_and_what_else_it_offers(badge):
     _, r = badge
     for a in r["areas"]:
         assert a["look"] in ("fill", "satin", "line", "outline")
-        assert set(a["looks"]) == {"satin", "fill", "outline"} and a["width"] >= 0
+        assert set(a["looks"]) == {"satin", "fill", "outline", "applique"} and a["width"] >= 0
         for why in a["looks"].values():
             assert why is None or (isinstance(why, str) and len(why) < 110)
         if a["kind"] == "fill" and "angle" in a:

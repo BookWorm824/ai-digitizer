@@ -1432,6 +1432,8 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
     held = _held_by_earlier(classified["objects"], classified.get("order")) \
         if rules.get("comp_per_side", True) else {}
     for src, obj in enumerate(classified["objects"]):
+        if obj.get("applique"):
+            continue                # fabric, not stitches: its steps are added by applique.py
         if held.get(obj["color"]) is not None and obj["kind"] in ("fill", "satin"):
             obj = dict(obj, _held=held[obj["color"]])
         obj, orules = own_settings(obj, rules)
