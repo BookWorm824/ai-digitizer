@@ -4,9 +4,12 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-12 (Lauren: "Keep going first" - not pushing yet; next: overlapping fabric pieces)
+Last updated: 2026-12-12 (Lauren: "Push it"; appliqué edges and touching pieces pushed, d9290a7)
 
 ## Waiting on Lauren
+- Appliqué edges and touching pieces are pushed (12-12): run `start.bat` to update, then
+  click a filled part > Fabric piece > Edge (Satin border / Open zigzag / Blanket stitch),
+  and try two fabric pieces side by side (the first one tucks under the second).
 - The overnight work (12-11) is pushed: run `start.bat` to update, then
   try, on the Stitches step: Add words > Layout (round a circle, monogram); Draw with a
   right-click for a curve point; click a part > Show more > Move it / Line up with others;
@@ -111,12 +114,12 @@ Last updated: 2026-12-12 (Lauren: "Keep going first" - not pushing yet; next: ov
 - [x] **12-12 fabric pieces that touch** (Lauren: "Keep going first"): the piece sewn first
       runs 2 mm under the later one and loses its border along the join (one border, not
       two piled up); 3,801 -> 3,103 stitches on the test pair. Also the status bar's colour
-      count now matches the side panel. Committed locally, not pushed. Diary 12-12 1215.
+      count now matches the side panel. Pushed 12-12 (Lauren: "Push it"). Diary 12-12 1215.
 - [x] **12-12 appliqué edges** (Lauren: "continue", "use chrome"): training in her Chrome
       (10 tutorial transcripts, Stahls, BERNINA, Hatch, Wilcom, Floriani), then an Edge
       choice on the fabric card: satin border, open zigzag (tackle twill) or blanket
       stitch. Fixed on the way: the satin border left a side that bends right round bare.
-      Committed locally, not pushed. Diary 12-12 1110.
+      Pushed 12-12 (Lauren: "Push it"). Diary 12-12 1110.
 - [x] **Overnight 12-11, pushed 12-11 morning (d3a08c4, Lauren: "Push it"):**
       - Rest of Step 4 (e561c11): curve points in the pen and "Fix an edge", Move it,
         Centre, Line up with others / space evenly, guides, fills trimmed under drawn or
