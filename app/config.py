@@ -50,6 +50,12 @@ RULES: dict = {
     # fleece 0.40, lettering 0.2-0.3. Fabric presets override. Satin uses the full value
     # (less on very narrow columns); fill rows use 60 % of it, since fill pulls in less.
     "pull_comp_mm": 0.2,
+    # Push compensation: satin stitches push the fabric outward at a column's open ends,
+    # so a free end is sewn this much short (Embroidery Legacy: "cut open ends short by
+    # about one stitch", shown on lettering at pHEsUIwDuyU 8:04; Campbell measured 0.13-0.20
+    # mm of push past the end of full-density satin). Less on columns under 2 mm wide, none
+    # on ends that join, tuck or mitre into another stroke.
+    "push_comp_mm": 0.2,
     "overlap_mm": 0.4,            # how far a color reaches under the colors sewn after it
     "under_border_share": 0.5,    # ...and under a satin border: this share of the border's
                                   # width (fabric presets: 0.65 on knits, 0.85 fleece/towels)

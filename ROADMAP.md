@@ -319,6 +319,27 @@ ruler, box-selecting stitches, "make the same size", panning while a tool is ope
 12. Any font installed on the computer, sewn as clean satin lettering (wished for in the
     12-10 research).
 
+## Lessons from the Embroidery Legacy channel (12-12)
+
+168 digitizing tutorials from that channel were read in full, with settings checked on
+screen. The rule sheet (129 rules) is in the diary entry "2026-12-12 1530 - Embroidery
+Legacy rule sheet". Compared with the app: 49 rules already done, 29 done differently, 19
+missing. The changes, in order, one round each:
+
+1. Free ends of satins sewn short for push (the fabric spreads them back).
+   **Built 12-12 (committed, not pushed).**
+2. Satins at least 1 mm wide, thin satins tilted, letters run right to their tips.
+3. Extra underlay under satin joins (T bars, where two strokes meet).
+4. Fill underlay rows at least 3 mm apart, and a little off square on knits; no edge-run
+   underlay on knits and soft hats.
+5. Pull compensation without the extra width term.
+6. Line-art satins at least 1.3 mm, main outlines 1.5-2 mm.
+7. Ties a stitch or two inside a shape, never at a tip.
+8. Lighter underlay for satins sewn on top of an earlier fill.
+9. Fill direction at least 15 degrees off the satins on top; round sharp fill points.
+10. Later: centred start on flat designs, appliqué cover stitch after inner details, wider
+    letter spacing when lettering is outlined, trims per 1,000 stitches in the check.
+
 ## Order of work
 
 Step 1 comes first, because every adjusting tool needs the program layout and fast changes.

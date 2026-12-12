@@ -401,6 +401,8 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
         later = covers(k, color, line, skip)
         return bool(later) and unary_union(later).contains(line)
 
+    push = float(rules.get("push_comp_mm", 0.0))
+
     def hidden_route(p, q, k, color, skip=None):
         """A travel path from p to q that stays under stitching sewn later (Ink/Stitch's
         "underpath" idea, our own code): the cheapest route on a fine grid where covered
@@ -448,6 +450,10 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             allowed = min(allowed, max(ALWAYS_JOIN_MM, LETTER_OPEN_SHARE * order_h[k]))
         if order_block[k] or (k > 0 and order_block[k - 1]):
             allowed = BLOCK_OPEN_MM
+        if order_block[k] or (k > 0 and order_block[k - 1]) or (order_letter[k] and not order_thin[k]):
+            # (satin ends are sewn short for push and spread back once sewn: the gap that
+            # shows is the drawn one, so the shortened ends don't count as open ground)
+            allowed += 2.0 * push
         if open_cells * cell > allowed:
             return None
         pts = [(minx + c * cell, miny + r * cell) for r, c in path]
@@ -477,6 +483,8 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             # stitch there reads as a stem joining them, so it is cut unless hidden
             blocky = order_block[k] or (j > 0 and order_block[order_of[(n, j - 1)]])
             limit = BLOCK_OPEN_MM if blocky else ALWAYS_JOIN_MM
+            if blocky or (order_letter[k] and not order_thin[k]):
+                limit += 2.0 * push              # (ends sewn short for push, as above)
             short_ok = hop is not None and hop <= limit and not isinstance(sg, _NewLetter)
             # (a piece of a fill cut off from the rows before it: those rows are sewn, so
             # its own outline hides nothing)

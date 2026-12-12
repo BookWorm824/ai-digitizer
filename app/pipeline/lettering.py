@@ -620,10 +620,13 @@ def letter_strokes(pl: Placement, style: str = "block", sew: bool = False) -> li
             if y > 0.75:          # the dot of an i or j keeps a clear gap above the stem
                 y = max(y, 0.7 + 1.8 * wu)
             out.append({"pts": [pl.xy(x, y - h), pl.xy(x, y + h)], "cut0": None, "cut1": None,
-                        "dot": True})
+                        "dot": True, "push": (True, True)})
             continue
         mm = [pl.xy(x, y) for x, y in pts]
         cuts = []
+        # (an end on the baseline or cap line, or one that stops in the open, is a free
+        # end that the satin pushes past: sewn a little short; a tucked or mitred end joins)
+        free = [k[0] not in ("tuck", "miter") for k in ks]
         for e, kind in enumerate(ks):
             end_pt = pts[0] if e == 0 else pts[-1]
             if kind[0] == "guide":
@@ -655,7 +658,8 @@ def letter_strokes(pl: Placement, style: str = "block", sew: bool = False) -> li
                 cuts.append(("ext", max(0.0, TUCK_MM - pl.w / 2) if sew else pl.w / 2))
             else:
                 cuts.append(None)
-        out.append({"pts": mm, "cut0": cuts[0], "cut1": cuts[1], "dot": False, "ret": ret})
+        out.append({"pts": mm, "cut0": cuts[0], "cut1": cuts[1], "dot": False, "ret": ret,
+                    "push": (free[0], free[1])})
     return out
 
 
@@ -868,7 +872,7 @@ def objects(pls: list[Placement], color: int, rules: dict, style: str = "block",
                  "left": col["left"], "right": col["right"], "outline": col["outline"],
                  "width_mm": float(pl.w), "area_mm2": float(col["outline"].area), "seq": seq,
                  "spacing_width": float(pl.w),
-                 "text_h": float(pl.H)}
+                 "text_h": float(pl.H), "push": st.get("push")}
             if text_style:
                 o.update(text_style)
             # The plan says where each stroke ends: at its far end, or (sewn out along its

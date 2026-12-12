@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-12 (Lauren: Embroidery Legacy YouTube channel, watch every tutorial and build what it teaches)
+Last updated: 2026-12-12 evening (Embroidery Legacy round 1, push compensation, committed)
 
 ## Waiting on Lauren
 - Appliqué edges and touching pieces are pushed (12-12): run `start.bat` to update, then
@@ -37,6 +37,13 @@ Last updated: 2026-12-12 (Lauren: Embroidery Legacy YouTube channel, watch every
       tutorial's full transcript in her Chrome and look at the screen where settings are
       shown, write a rule sheet, compare with the app, then build the improvements round by
       round (tests, bench, pictures each round).
+      Training DONE 12-12: 168 transcripts read, rule sheet and app comparison written
+      (diary 12-12 1530). Rounds listed in `ROADMAP.md` ("Lessons from the Embroidery
+      Legacy channel"). Round 1 (push: free satin ends sewn short) built and committed,
+      not pushed. Next: round 2 (1 mm satin floor), then underlay rounds.
+- [ ] Varsity outline design at 3.5 in: a corner where an outline turns sharply piles thread
+      about 10 layers deep (it was there before 12-12; push made the spot just big enough to
+      warn). Fan the inside of tight satin turns less.
 - [ ] **In progress overnight 12-10 to 12-11** (Lauren: "I'm going to bed for the night - keep
       going down the list and adding features - use chrome if you need internet").
       Done so far (see Done): rest of Step 4, fill under satin borders, lettering power,

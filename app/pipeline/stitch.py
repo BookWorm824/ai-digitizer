@@ -210,6 +210,11 @@ def _outline_satin(route: list, widths: list, rules: dict):
             col = lettering.column(leg, w, c0, c1)
             if not col:
                 continue
+            # (a loose line end is a free end, sewn a little short for push)
+            col["push"] = (j == 0 and start_ext == 0.0 and not b0
+                           and degree.get(tuple(np.round(poly[0], 3)), 1) <= 1,
+                           j == len(legs) - 1 and end_ext == 0.0 and not b1
+                           and degree.get(tuple(np.round(poly[-1], 3)), 1) <= 1)
             # (half the usual pull compensation: full compensation on every line of a web
             # makes the whole drawing heavier than it was drawn)
             segs = stitch_satin(dict(col, underlay="none", comp_scale=0.5), rules)
@@ -296,8 +301,50 @@ def _support_factor(rail: np.ndarray, cum: np.ndarray, hold):
     return np.convolve(pad, np.ones(2 * k + 1) / (2 * k + 1), mode="valid")
 
 
+PUSH_FULL_WIDTH_MM = 2.0   # columns this wide or wider get the full push compensation
+
+
+def _push_short(obj: dict, rules: dict) -> dict:
+    """Sew a satin column's free ends a little short (push compensation). The stitches push
+    the fabric outward at an open end, so a column sewn to its drawn length comes out
+    longer, and letters sitting on one line drift up and down: Embroidery Legacy's
+    "dancing baseline" (sd7F4OJrXyg 4:06, pHEsUIwDuyU 7:29-8:26). An end flagged free in
+    obj["push"] moves in by `push_comp_mm`, scaled down on columns under 2 mm wide (a
+    narrow column pushes less, and a tapered tip not at all)."""
+    push = obj.get("push")
+    amount = float(rules.get("push_comp_mm", 0.0))
+    if not push or amount <= 0 or not any(push) or obj.get("grow_mm") is not None:
+        return obj
+    center = np.asarray(obj["center"], float)
+    if len(center) < 3:
+        return obj
+    half = np.asarray(obj["half"], float)
+    has_rails = obj.get("left") is not None and obj.get("right") is not None
+    if has_rails:
+        left, right = np.asarray(obj["left"], float), np.asarray(obj["right"], float)
+        wide = np.linalg.norm(left - right, axis=1)
+    else:
+        wide = 2.0 * half
+    cum = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(center, axis=0), axis=1))])
+    total = float(cum[-1])
+    cut = [amount * min(1.0, float(wide[i]) / PUSH_FULL_WIDTH_MM) if push[e] else 0.0
+           for e, i in ((0, 0), (1, -1))]
+    if sum(cut) <= 0.0 or total - sum(cut) < 0.7 * total:
+        return obj
+    s0, s1 = cut[0], total - cut[1]
+    s = np.concatenate([[s0], cum[(cum > s0) & (cum < s1)], [s1]])
+    out = dict(obj)
+    out["center"] = _along(center, cum, s)
+    out["half"] = np.interp(s, cum, half)
+    if has_rails:
+        out["left"], out["right"] = _along(left, cum, s), _along(right, cum, s)
+    out["push"] = None
+    return out
+
+
 def stitch_satin(obj: dict, rules: dict) -> list:
     """One satin column: underlay to suit its width, then the zig-zag top, as one segment."""
+    obj = _push_short(obj, rules)
     center, half = np.asarray(obj["center"], float), np.asarray(obj["half"], float)
     cum = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(center, axis=0), axis=1))])
     total = float(cum[-1])

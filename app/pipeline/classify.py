@@ -475,6 +475,7 @@ def columns(piece: Polygon) -> list[dict]:
                     half = np.concatenate([half, np.full(steps, half[-1])])
         med = float(np.median(half))
         ranges = [(0, len(center))] if closed else _split_at_corners(center, med)
+        n_c = len(center)
         for a, b in ranges:
             c, h = center[a:b], half[a:b]
             if len(c) < 4:
@@ -490,8 +491,11 @@ def columns(piece: Polygon) -> list[dict]:
             c, h, left, right = c[lo:hi], h[lo:hi], left[lo:hi], right[lo:hi]
             left, right = _smooth(left, 3), _smooth(right, 3)
             h = np.linalg.norm(left - right, axis=1) / 2
+            # (a free end where the shape simply stops is sewn a little short for push; an
+            # end at a corner split laps the next leg and keeps its length)
+            push = (not closed and a == 0 and free_end[0], not closed and b == n_c and free_end[1])
             out.append({"center": c, "half": h, "left": left, "right": right,
-                        "outline": column_outline(c, h, left, right)})
+                        "outline": column_outline(c, h, left, right), "push": push})
     return _end_under_through(out)
 
 
@@ -536,6 +540,8 @@ def _end_under_through(cols: list) -> list:
                 cut[1] = min(cut[1], len(c) - n)
         if cut != [0, len(c)] and cut[1] - cut[0] >= 4:
             a, b = cut
+            p0, p1 = col.get("push") or (False, False)
+            col["push"] = (p0 and a == 0, p1 and b == len(c))   # a tucked end joins
             col.update(center=c[a:b], half=h[a:b], left=col["left"][a:b],
                        right=col["right"][a:b])
             col["outline"] = column_outline(col["center"], col["half"], col["left"], col["right"])
@@ -616,7 +622,7 @@ def satin_objects(cols: list, color: int) -> list[dict]:
         out.append({"kind": "satin", "color": color, "center": c["center"], "half": c["half"],
                     "left": c.get("left"), "right": c.get("right"), "outline": c["outline"],
                     "width_mm": 2 * float(np.median(c["half"])),
-                    "area_mm2": float(c["outline"].area)})
+                    "area_mm2": float(c["outline"].area), "push": c.get("push")})
     return out
 
 
