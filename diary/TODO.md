@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-12 (Lauren: "continue", then "use chrome": appliqué edges round, training in her Chrome)
+Last updated: 2026-12-12 (Lauren: "Keep going first" - not pushing yet; next: overlapping fabric pieces)
 
 ## Waiting on Lauren
 - The overnight work (12-11) is pushed: run `start.bat` to update, then
@@ -35,8 +35,7 @@ Last updated: 2026-12-12 (Lauren: "continue", then "use chrome": appliqué edges
       clear improvement (even thread left fabric showing), so no change; see diary 12-11
       0821 for what to try next.
       Pushed 12-11 morning (Lauren: "Push it").
-- [ ] Left from the appliqué round: fabric pieces that overlap each other (training done
-      12-12, rules in diary 12-12 1110), a Silhouette (DXF) cut file, the border shifted
+- [ ] Left from the appliqué round: a Silhouette (DXF) cut file, the border shifted
       further onto the fabric.
 - [ ] Left from tonight's rounds: words along any drawn line, monogram frames, several
       lines of words at once; a guide dragged out of a ruler, box-select of stitches;
@@ -109,6 +108,10 @@ Last updated: 2026-12-12 (Lauren: "continue", then "use chrome": appliqué edges
   - [ ] Frosting concave corners on the bakery design; the bakery 'mi' mark.
 
 ## Done
+- [x] **12-12 fabric pieces that touch** (Lauren: "Keep going first"): the piece sewn first
+      runs 2 mm under the later one and loses its border along the join (one border, not
+      two piled up); 3,801 -> 3,103 stitches on the test pair. Also the status bar's colour
+      count now matches the side panel. Committed locally, not pushed. Diary 12-12 1215.
 - [x] **12-12 appliqué edges** (Lauren: "continue", "use chrome"): training in her Chrome
       (10 tutorial transcripts, Stahls, BERNINA, Hatch, Wilcom, Floriani), then an Edge
       choice on the fabric card: satin border, open zigzag (tackle twill) or blanket

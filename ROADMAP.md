@@ -295,7 +295,8 @@ ruler, box-selecting stitches, "make the same size", panning while a tool is ope
    edge. **12-12:** an Edge choice: satin border, open zigzag (tackle twill: the zigzag
    tacks and finishes in one, 75 % on the fabric) or blanket stitch (a run on the edge
    with prongs into the fabric, one on every corner); the satin border no longer leaves
-   a bent-back side bare. Still to do: fabric pieces that overlap each other, a
+   a bent-back side bare. Fabric pieces that touch: back to front, the one underneath
+   runs 2 mm under the later one and has no border along the join. Still to do: a
    Silhouette (DXF) cut file, the satin border shifted further onto the fabric.
 6. Splitting big designs over several hoopings.
    **Built 12-11 overnight (committed, not pushed):** a design too big for the largest hoop

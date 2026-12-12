@@ -25,6 +25,13 @@ Hatch and BERNINA help):
 * Pieces narrower than 6 mm aren't offered; under 12 mm the app warns.
 * Several pieces of one thread: all outlines first, then all tack-downs, then all borders
   (one stop for the lot).
+* Pieces that touch or overlap (training 12-12): back to front, each piece finished
+  (outline, tack-down, border) before the next one's outline, so a later piece's fabric
+  never covers an outline still to be sewn. The piece underneath keeps its whole outline
+  and tack-down, runs on under the later piece by half the border's width (Wilcom: 2 mm
+  for a 4 mm border), and has no border where the later piece covers its edge; the later
+  piece's border covers the join (Hatch and Wilcom partial appliqué, Floriani "remove
+  overlaps").
 * The cut shape is 1 mm bigger than the outline all round (mySewnet 1.0, Embrilliance 1.5),
   so the tack-down always catches it. Cut files are SVG: Cricut reads 72 units to the inch,
   ScanNCut's CanvasWorkspace 96. Never resize the stitches without cutting new pieces.
@@ -143,7 +150,16 @@ def fabric_shape(poly, on_top=None, over=None, cover: float = COVER_MM):
         out.append(Polygon(p.exterior, holes).buffer(0))
     shape = unary_union(out) if out else Polygon()
     if not shape.is_empty and over is not None and not over.is_empty:
-        shape = shape.union(shape.buffer(cover / 2.0, join_style=1).intersection(over)).buffer(0)
+        grown = shape.union(shape.buffer(cover / 2.0, join_style=1).intersection(over)).buffer(0)
+        # (only what joins the piece: a corner can leave slivers that touch it at a point,
+        # and pinholes where the grown part meets it, too small to cut: filled)
+        keep = []
+        for g in polygons_of(grown):
+            if g.intersection(shape).area <= 0.5:
+                continue
+            holes = [h for h in g.interiors if not Polygon(h).buffer(-HOLE_MIN_MM / 2.0).is_empty]
+            keep.append(Polygon(g.exterior, holes))
+        shape = unary_union(keep) if keep else shape
     return shape
 
 
@@ -456,7 +472,8 @@ def add(plan: dict, objects: list, palette: list, order: list, rules: dict) -> t
         s = settings(o)
         groups.setdefault((o["color"], s["how"], s["edge"]), []).append((i, o, s))
     stitched = [q for q in objects if not q.get("applique")]
-    for (color, how, edge), members in sorted(groups.items(), key=lambda kv: rank.get(kv[0][0], 0)):
+    ordered = sorted(groups.items(), key=lambda kv: rank.get(kv[0][0], 0))
+    for n_group, ((color, how, edge), members) in enumerate(ordered):
         # Where these steps go: where this thread would have sewn, or sooner if a detail
         # that lies inside the fabric would otherwise be sewn first (it belongs on top).
         inside = set()
@@ -481,6 +498,10 @@ def add(plan: dict, objects: list, palette: list, order: list, rules: dict) -> t
         width = max(s["width"] for _i, _o, s in members) if edge == "satin" else COVER_MM
         on_top = unary_union([_shape(q) for q in stitched if q["color"] in after] or [Polygon()])
         over = _solid([q for q in stitched if q["color"] in after], width)
+        # fabric pieces sewn after these ones lie on top of them, like a solid part does
+        later = [o["poly"] for _k, ms in ordered[n_group + 1:] for _i, o, _s in ms]
+        if later:
+            over = unary_union([over, *later]).buffer(0)
         # (a fabric edge that touches such a part is under it: the fabric runs on beneath)
         hidden = over.buffer(0.6, quad_segs=4)
         place, tack, cover = [], [], []

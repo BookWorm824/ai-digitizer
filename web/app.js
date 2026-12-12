@@ -1376,7 +1376,9 @@ function renderStatus() {
       : 'Click a part of the design to change it.';
   $('#statusSize').textContent = `${r.stats.width_in} × ${r.stats.height_in} in`;
   $('#statusStitches').textContent = `${totalStitches(r).toLocaleString()} stitches`;
-  const colors = new Set(r.colors.filter((x) => !x.label).map((x) => x.hex)).size;
+  // (the same count as the side panel: appliqué steps are threads too)
+  const colors = r.stats.colors != null ? r.stats.colors
+    : new Set(r.colors.filter((x) => !x.label).map((x) => x.hex)).size;
   $('#statusColors').textContent = `${colors} color${colors === 1 ? '' : 's'}`;
   const trims = r.stats.trims || 0;
   $('#statusTrims').textContent = `${trims} trim${trims === 1 ? '' : 's'}`;

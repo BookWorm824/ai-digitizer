@@ -481,3 +481,64 @@ def test_the_card_offers_the_edges(base):
     r = _fabric(base, edge="zigzag")
     card = next(a for a in r["areas"] if a.get("applique"))
     assert card["applique"]["edge"] == "zigzag"
+
+
+# ------------------------------------- pieces that touch (training 12-12 "Applique edges", D)
+
+def _two_pieces() -> bytes:
+    art = Image.new("RGB", (900, 600), "white")
+    d = ImageDraw.Draw(art)
+    d.rectangle([100, 100, 480, 500], fill=(30, 110, 60))      # green, sewn first
+    d.ellipse([400, 120, 800, 480], fill=(40, 70, 170))        # blue, over its right side
+    buf = io.BytesIO()
+    art.save(buf, "PNG")
+    return buf.getvalue()
+
+
+@pytest.fixture(scope="module")
+def two():
+    data = _two_pieces()
+    base = _run(data)
+    ed = []
+    for a in base["areas"]:
+        xs, ys = a["ring"][0::2], a["ring"][1::2]
+        p = Polygon(list(zip(xs, ys))).representative_point()
+        ed.append({"type": "look", "at": [p.x / base["ref"], p.y / base["ref"]], "look": "applique"})
+    return _run(data, ed)
+
+
+def _piece_poly(piece):
+    return Polygon(list(zip(piece["rings"][0][0::2], piece["rings"][0][1::2])))
+
+
+def test_touching_pieces_sew_back_to_front_each_one_finished(two):
+    labels = [c["label"] for c in two["colors"]]
+    assert labels == [applique.STEP_NAMES["place"], applique.STEP_NAMES["lay_precut"]] * 2
+    assert [b["hex"] for b in two["blocks"]] == ["#1e6e3c", "#1e6e3c", "#2846aa", "#2846aa"]
+
+
+def test_the_piece_underneath_runs_under_and_loses_its_border_there(two):
+    green, blue = (_piece_poly(p) for p in two["applique"]["pieces"])
+    join = green.exterior.intersection(blue.buffer(0.5)).length
+    # about half a border width (2 mm) of the green runs on under the blue
+    under = green.intersection(blue).area
+    assert 1.4 * join < under < 2.6 * join
+    # no green border along the join: only its outline and tack-down reach it
+    pts = _pts(two["blocks"][1])
+    near = [p for p in pts if blue.exterior.distance(Point(p)) < 1.0 and green.buffer(-3).disjoint(Point(p))]
+    assert len(near) < 0.05 * len(pts)
+    # the blue keeps its whole border, the join included
+    sewn = LineString(_pts(two["blocks"][3]))
+    edge = LineString(blue.exterior.coords)
+    bare = [k for k in range(200) if sewn.distance(edge.interpolate(edge.length * k / 200)) > 0.6]
+    assert not bare
+
+
+def test_the_outline_and_tack_down_of_the_piece_underneath_stay_whole(two):
+    piece = two["applique"]["pieces"][0]
+    assert len(piece["rings"]) == 1                         # no slivers at the corners
+    green = _piece_poly(piece)
+    outline = _pts(two["blocks"][0])
+    edge = green.exterior
+    assert max(edge.distance(Point(p)) for p in outline) < 0.35
+    assert LineString(outline).length > 0.9 * edge.length
