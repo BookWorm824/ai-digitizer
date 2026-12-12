@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-11 morning (Lauren: "Push it"; the overnight work is pushed, d3a08c4)
+Last updated: 2026-12-12 (Lauren: "continue", then "use chrome": appliqué edges round, training in her Chrome)
 
 ## Waiting on Lauren
 - The overnight work (12-11) is pushed: run `start.bat` to update, then
@@ -35,8 +35,8 @@ Last updated: 2026-12-11 morning (Lauren: "Push it"; the overnight work is pushe
       clear improvement (even thread left fabric showing), so no change; see diary 12-11
       0821 for what to try next.
       Pushed 12-11 morning (Lauren: "Push it").
-- [ ] Left from the appliqué round: zigzag (tackle twill) and blanket-stitch edges, fabric
-      pieces that overlap each other, a Silhouette (DXF) cut file, the border shifted
+- [ ] Left from the appliqué round: fabric pieces that overlap each other (training done
+      12-12, rules in diary 12-12 1110), a Silhouette (DXF) cut file, the border shifted
       further onto the fabric.
 - [ ] Left from tonight's rounds: words along any drawn line, monogram frames, several
       lines of words at once; a guide dragged out of a ruler, box-select of stitches;
@@ -109,6 +109,11 @@ Last updated: 2026-12-11 morning (Lauren: "Push it"; the overnight work is pushe
   - [ ] Frosting concave corners on the bakery design; the bakery 'mi' mark.
 
 ## Done
+- [x] **12-12 appliqué edges** (Lauren: "continue", "use chrome"): training in her Chrome
+      (10 tutorial transcripts, Stahls, BERNINA, Hatch, Wilcom, Floriani), then an Edge
+      choice on the fabric card: satin border, open zigzag (tackle twill) or blanket
+      stitch. Fixed on the way: the satin border left a side that bends right round bare.
+      Committed locally, not pushed. Diary 12-12 1110.
 - [x] **Overnight 12-11, pushed 12-11 morning (d3a08c4, Lauren: "Push it"):**
       - Rest of Step 4 (e561c11): curve points in the pen and "Fix an edge", Move it,
         Centre, Line up with others / space evenly, guides, fills trimmed under drawn or

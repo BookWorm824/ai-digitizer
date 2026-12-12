@@ -25,8 +25,10 @@
   {"type": "look",    "at": [u, v], "look": "applique"}   fabric instead of stitches: an
                                                     outline, a stop to lay the fabric, a
                                                     tack-down and a satin border (applique.py)
-  {"type": "applique", "at": [u, v], "how": "precut" | "trim" | "raw", "width": mm}
-                                                    an appliqué part's own choices
+  {"type": "applique", "at": [u, v], "how": "precut" | "trim" | "raw",
+   "edge": "satin" | "zigzag" | "blanket", "width": mm}
+                                                    an appliqué part's own choices (a new
+                                                    edge starts at its usual width)
   {"type": "angle",   "at": [u, v], "deg": a}       turn a fill's stitches to `a` degrees
                                                     (the engine's own measure: rows run at
                                                     `a` from the x axis, y pointing down)
@@ -764,8 +766,11 @@ def apply(classified: dict, palette: list, edits: list, ref: float,
                 cur = dict(obj["applique"])
                 if e.get("how") in applique.HOWS:
                     cur["how"] = e["how"]
+                if e.get("edge") in applique.EDGES and e["edge"] != cur.get("edge", "satin"):
+                    cur["edge"] = e["edge"]
+                    cur["width"] = applique.EDGE_WIDTH_MM[e["edge"]]   # its usual width
                 if e.get("width") is not None:
-                    cur["width"] = _clamp(e["width"], applique.COVER_RANGE_MM)
+                    cur["width"] = _clamp(e["width"], applique.EDGE_RANGE_MM[cur.get("edge", "satin")])
                 if cur == obj["applique"]:
                     continue
                 objects[n] = dict(obj, applique=cur)

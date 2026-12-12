@@ -57,12 +57,12 @@ def _at(r):
     return [(min(xs) + 8) / r["ref"], ((min(ys) + max(ys)) / 2 - 5) / r["ref"]]
 
 
-def _fabric(base, how=None, width=None, data=None):
+def _fabric(base, how=None, width=None, data=None, edge=None):
     at = _at(base)
     ed = [{"type": "look", "at": at, "look": "applique"}]
-    if how or width:
+    if how or width or edge:
         ed.append({"type": "applique", "at": at, **({"how": how} if how else {}),
-                   **({"width": width} if width else {})})
+                   **({"edge": edge} if edge else {}), **({"width": width} if width else {})})
     return _run(data or _shield(), ed)
 
 
@@ -285,7 +285,7 @@ def test_going_back_to_stitches(base):
 def test_the_card_shows_the_fabric_choices(base):
     r = _fabric(base, "trim", 5)
     a = next(a for a in r["areas"] if a.get("applique"))
-    assert a["look"] == "applique" and a["applique"] == {"how": "trim", "width": 5.0}
+    assert a["look"] == "applique" and a["applique"] == {"how": "trim", "edge": "satin", "width": 5.0}
     assert "own" not in a and "patterns" not in a   # no fill settings on a piece of fabric
     assert all(x["looks"]["applique"] is None or x is not a for x in r["areas"])
 
@@ -370,3 +370,114 @@ def test_cut_files_through_the_api(base):
     assert {"Shield fabric pieces (Cricut).svg", "Shield fabric pieces (ScanNCut).svg",
             "Shield fabric pieces to print.pdf"} <= names
     assert c.get(f"/api/jobs/{jid}/worksheet.pdf").content[:5] == b"%PDF-"
+
+
+# ------------------------------------------- other edges (training 12-12 "Applique edges")
+
+U_SHAPE = [(0, 0), (40, 0), (40, 25)] + [
+    (20 + 20 * math.cos(math.radians(a)), 25 + 20 * math.sin(math.radians(a))) for a in range(0, 181, 10)
+] + [(0, 25), (10, 12)]
+
+
+def test_satin_border_covers_a_side_that_bends_right_round():
+    """A long side that bends back on itself (a U) was cut off far from its corners."""
+    for w in (2.5, 4.0, 6.0):
+        fab = applique.fabric_shape(Polygon(U_SHAPE), None, None, w)
+        ring = applique._rings(fab)[0]
+        sewn = LineString([p for r in applique._cover(fab, ring, w, 0, dict(config.RULES), None) for p in r])
+        bare = [k for k in range(400) if sewn.distance(ring.interpolate(ring.length * k / 400)) > 0.6]
+        assert not bare, w
+
+
+def test_open_zigzag_is_tack_and_finish_in_one_lying_mostly_on_the_fabric(base):
+    r = _fabric(base, edge="zigzag")
+    piece = r["applique"]["pieces"][0]
+    assert piece["edge"] == "zigzag" and piece["width"] == applique.EDGE_WIDTH_MM["zigzag"]
+    labels = [(c["label"], c["stop"]) for c in r["colors"]]
+    assert labels[:2] == [(applique.STEP_NAMES["place"], False), (applique.STEP_NAMES["lay_precut"], True)]
+    poly = _ring_poly(piece)
+    pts = _pts(r["blocks"][1])[3:-3]
+    on = np.array([poly.exterior.distance(Point(p)) if poly.contains(Point(p)) else 0.0 for p in pts])
+    off = np.array([poly.exterior.distance(Point(p)) if not poly.contains(Point(p)) else 0.0 for p in pts])
+    w = piece["width"]
+    # it swings in and out in turn: 75 % of its width on the fabric, 25 % off (no other
+    # tack-down, no underlay: nothing sits in between)
+    assert 0.4 < float((on > 0.5 * w).mean()) < 0.6
+    assert abs(float(np.median(on[on > 0.5 * w])) - 0.75 * w) < 0.25
+    assert abs(float(np.median(off[off > 0.1])) - 0.25 * w) < 0.25
+    assert max(on.max(), off.max()) < w
+    # a tight zigzag, and far fewer stitches than a satin border
+    steps = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
+    assert float(np.median(steps)) < w + 0.3
+    assert r["stats"]["stitches"] < 0.5 * _fabric(base)["stats"]["stitches"]
+
+
+def test_blanket_stitch_rides_the_edge_with_prongs_into_the_fabric(base):
+    r = _fabric(base, edge="blanket")
+    piece = r["applique"]["pieces"][0]
+    poly = _ring_poly(piece)
+    pts = _pts(r["blocks"][1])
+    d_in = np.array([poly.exterior.distance(Point(p)) for p in pts])
+    assert all(poly.buffer(0.1).contains(Point(p)) for p in pts)     # nothing off the fabric
+    deep = d_in > 2.0
+    # prong tips about 3 mm in, every ~2.5 mm along the edge; the rest on the edge or on
+    # the run tack-down 0.5 mm inside
+    tips = [p for p, k in zip(pts, deep) if k]
+    assert abs(float(np.median(d_in[deep])) - piece["width"]) < 0.3
+    assert 0.7 * poly.length / applique.BLANKET_STEP_MM < len(tips) < 1.3 * poly.length / applique.BLANKET_STEP_MM
+    shallow = d_in[d_in < 1.0]
+    assert float((shallow < 0.15).mean()) > 0.4                        # the run on the edge
+    assert float(((shallow > 0.35) & (shallow < 0.65)).mean()) > 0.2   # the tack-down run
+    # never a zigzag tack-down: no stitch reaches out past the edge
+    assert not any(not poly.buffer(0.1).contains(Point(p)) for p in pts)
+
+
+def test_blanket_stitch_puts_a_prong_on_every_corner_and_keeps_points_on_the_fabric():
+    fab = Polygon(U_SHAPE)
+    ring = applique._rings(fab)[0]
+    run = applique._blanket_edge(fab, ring, 3.0)
+    inner = fab.buffer(-0.1)
+    tips = [p for p in run if fab.exterior.distance(Point(p)) > 0.8]
+    assert all(fab.buffer(0.05).contains(Point(p)) for p in run)
+    for corner in [(0, 0), (40, 0), (10, 12)]:
+        # a prong starts at the corner itself
+        k = min(range(len(run)), key=lambda j: math.dist(run[j], corner))
+        assert math.dist(run[k], corner) < 0.3
+        assert any(math.dist(run[k], q) < 3.1 and inner.contains(Point(q)) for q in run[k + 1:k + 2])
+    # the sharp point at (0, 0) gets a shorter prong than the straight sides
+    at_tip = [q for q in tips if math.dist(q, (0, 0)) < 4.0]
+    assert all(math.dist(q, (0, 0)) < 3.05 for q in at_tip)
+
+
+def test_zigzag_and_blanket_pieces_are_cut_to_the_outline(base):
+    for edge in ("zigzag", "blanket"):
+        r = _fabric(base, edge=edge)["applique"]
+        piece = r["pieces"][0]
+        assert piece["cut"] == piece["rings"]
+        assert any("exactly the size of the stitched outline" in s for s in r["steps"])
+    assert any("twill" in s for s in _fabric(base, edge="zigzag")["applique"]["steps"])
+
+
+def test_a_new_edge_starts_at_its_usual_width_and_stays_in_its_range(base):
+    assert _fabric(base, edge="blanket")["applique"]["pieces"][0]["width"] == 3.0
+    assert _fabric(base, edge="zigzag", width=9)["applique"]["pieces"][0]["width"] == 4.0
+    assert _fabric(base, edge="blanket", width=1)["applique"]["pieces"][0]["width"] == 2.0
+    # a raw edge has no edge stitches whatever the edge says
+    raw = _fabric(base, "raw", edge="blanket")
+    assert sum(1 for c in raw["colors"] if c["stop"]) == 1
+
+
+def test_edge_advice_in_plain_words(base):
+    msgs = [m["text"] for m in _fabric(base, "trim", edge="blanket")["check"]["messages"]]
+    assert any("blanket stitch edge shows any fabric" in m for m in msgs)
+    small = applique.advice([{"kind": "fill", "color": 0, "applique": {"edge": "zigzag"},
+                              "poly": Polygon([(0, 0), (20, 0), (20, 20), (0, 20)])}])
+    assert any("1 in across" in m for m in small)
+
+
+def test_the_card_offers_the_edges(base):
+    html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'id="fabricEdge"' in html and "Blanket stitch" in html and "Open zigzag" in html
+    r = _fabric(base, edge="zigzag")
+    card = next(a for a in r["areas"] if a.get("applique"))
+    assert card["applique"]["edge"] == "zigzag"

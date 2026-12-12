@@ -287,13 +287,16 @@ ruler, box-selecting stitches, "make the same size", panning while a tool is ope
    Still to do: words along any drawn line, more monogram frames, several lines at once.
 5. Appliqué: placement line, tack-down and cover stitch, plus cut files for Cricut and
    ScanNCut.
-   **Built 12-11 overnight (committed, not pushed):** click a filled part > "Fabric piece".
+   **Built 12-11 overnight (pushed 12-11):** click a filled part > "Fabric piece".
    The machine sews an outline, stops for the fabric, tacks it down and sews a satin border
    with mitred corners. Three ways: cut it first (with a cut file 1 mm bigger than the
    outline for Cricut and ScanNCut, and shapes to print), trim it in the hoop, or raw
    edge. Details inside sew on top of the fabric; no border where a later part covers the
-   edge. Still to do: zigzag and blanket-stitch edges, fabric pieces that overlap each
-   other, a Silhouette (DXF) cut file.
+   edge. **12-12:** an Edge choice: satin border, open zigzag (tackle twill: the zigzag
+   tacks and finishes in one, 75 % on the fabric) or blanket stitch (a run on the edge
+   with prongs into the fabric, one on every corner); the satin border no longer leaves
+   a bent-back side bare. Still to do: fabric pieces that overlap each other, a
+   Silhouette (DXF) cut file, the satin border shifted further onto the fabric.
 6. Splitting big designs over several hoopings.
    **Built 12-11 overnight (committed, not pushed):** a design too big for the largest hoop
    (up to 20 in now) is split automatically into the fewest hoopings of that hoop. Parts that

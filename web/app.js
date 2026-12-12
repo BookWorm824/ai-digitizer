@@ -1855,6 +1855,8 @@ function setupScreen3() {
   });
   $('#fabricHow').addEventListener('change', (e) => picked
     && addEdit({ type: 'applique', at: picked.at, how: e.target.value }));
+  $('#fabricEdge').addEventListener('change', (e) => picked
+    && addEdit({ type: 'applique', at: picked.at, edge: e.target.value }));
   $('#fabricWidth').addEventListener('change', (e) => picked
     && addEdit({ type: 'applique', at: picked.at, width: Number(e.target.value) }));
   $('#fabricMirror').addEventListener('change', renderDownload);
@@ -1883,6 +1885,16 @@ const LOOK_NAMES = { satin: 'Smooth and shiny (satin)', fill: 'Flat and woven (f
   line: 'A line', outline: 'Outline only', applique: 'A fabric piece (appliqué)' };
 const LOOK_SHORT = { satin: 'Smooth and shiny', fill: 'Flat and woven', outline: 'Outline only',
   applique: 'Fabric piece' };
+const FABRIC_WIDTHS = {
+  satin: ['Border width', [[2.5, '2.5 mm (narrow)'], [3, '3 mm'], [3.5, '3.5 mm'], [4, '4 mm (usual)'], [5, '5 mm'], [6, '6 mm (wide)']]],
+  zigzag: ['Zigzag width', [[2, '2 mm (letters up to 3 in)'], [3, '3 mm (usual, letters up to 9 in)'], [4, '4 mm (bigger letters)']]],
+  blanket: ['Stitch depth', [[2, '2 mm'], [2.5, '2.5 mm'], [3, '3 mm (usual)'], [3.5, '3.5 mm'], [4, '4 mm']]],
+};
+const EDGE_HINTS = {
+  satin: '',
+  zigzag: 'The zigzag holds the fabric and finishes the edge in one go, like jersey numbers. Best on twill.',
+  blanket: 'Little stitches step into the fabric from a line round its edge. Best on cotton with fusible web on the back.',
+};
 const FABRIC_HINTS = {
   precut: 'The machine sews an outline and stops. You lay the cut piece on it, and it is tacked down and bordered. The cut file is on the Download step.',
   trim: 'The machine sews an outline and stops. You lay fabric over it; after the tack-down it stops again so you can trim close to the stitching.',
@@ -1954,10 +1966,20 @@ function openCard(hit, clientX, clientY) {
   const fab = a.applique;
   $('#fabricRow').hidden = !fab;
   if (fab) {
+    const edge = fab.edge || 'satin';
     $('#fabricHow').value = fab.how;
-    $('#fabricWidth').value = String(fab.width);
+    $('#fabricEdge').value = edge;
+    const [name, opts] = FABRIC_WIDTHS[edge];
+    $('#fabricWidthName').textContent = name;
+    const sel = $('#fabricWidth');
+    sel.innerHTML = '';
+    for (const [v, t] of opts) sel.append(new Option(t, String(v)));
+    if (!opts.some(([v]) => v === fab.width)) sel.append(new Option(`${fab.width} mm`, String(fab.width)));
+    sel.value = String(fab.width);
+    $('#fabricEdgeRow').hidden = fab.how === 'raw';
     $('#fabricWidthRow').hidden = fab.how === 'raw';
-    $('#fabricHint').textContent = FABRIC_HINTS[fab.how] || '';
+    $('#fabricHint').textContent = [FABRIC_HINTS[fab.how], fab.how === 'raw' ? '' : EDGE_HINTS[edge]]
+      .filter(Boolean).join(' ');
   }
   $('#areaMore').hidden = !!fab && !a.own;
   $('#areaTurnRow').hidden = a.look !== 'fill' || a.angle == null;

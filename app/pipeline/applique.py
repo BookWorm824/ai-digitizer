@@ -28,6 +28,22 @@ Hatch and BERNINA help):
 * The cut shape is 1 mm bigger than the outline all round (mySewnet 1.0, Embrilliance 1.5),
   so the tack-down always catches it. Cut files are SVG: Cricut reads 72 units to the inch,
   ScanNCut's CanvasWorkspace 96. Never resize the stitches without cutting new pieces.
+
+Other edges (training 12-12 "Applique edges": 10 tutorial transcripts, the Stahls twill
+guide, BERNINA, Hatch, Wilcom and Floriani help):
+
+* Open zigzag (tackle twill, for sports letters and numbers on jerseys and hoodies): the
+  zigzag is both tack-down and finish, so there is no separate tack-down and no underlay.
+  It lies 75 % on the fabric, 25 % off; 2 mm wide for letters up to 3 in, 3 mm to 9 in,
+  4 mm above (Stahls); a tight zigzag, here a needle point every 1 mm; at the end it runs
+  on over its start for a few stitches. The cut piece is the outline itself.
+* Blanket stitch (a hand-made look, best on cotton fused to the back): a run on the edge,
+  with a short stitch ("prong") into the fabric at right angles every 2.5 mm, 3 mm deep
+  (2.5 to 4; BERNINA 3.0 apart and 2.6 deep). A prong lands on every corner, along the
+  corner's middle, and fans round curves; at a sharp point it is shorter so it stays on
+  the fabric. Never a zigzag tack-down (it shows between the prongs): a pre-cut piece gets
+  a single run 0.5 mm inside the edge (Floriani). The cut piece is the outline itself (any
+  fabric past the run shows beside the edge).
 """
 
 from __future__ import annotations
@@ -63,6 +79,16 @@ MITRE_MAX = 2.0              # a mitre reaches at most this many half-widths pas
 MITRE_TIP_MM = 1.5           # ... where its stitches are never shorter than this
 SHORT_COVER_MM = 15.0        # a border stretch shorter than this gets a centre-run underlay only
 HOWS = ("precut", "trim", "raw")
+EDGES = ("satin", "zigzag", "blanket")
+EDGE_WIDTH_MM = {"satin": COVER_MM, "zigzag": 3.0, "blanket": 3.0}       # usual width
+EDGE_RANGE_MM = {"satin": COVER_RANGE_MM, "zigzag": (1.5, 4.0), "blanket": (2.0, 4.0)}
+ZIGZAG_ON_SHARE = 0.75       # an open zigzag lies this share on the fabric
+ZIGZAG_STEP_MM = 1.0         # ... a needle point this far apart along the edge
+ZIGZAG_OVERLAP = 6           # ... and runs on over its start by this many points
+BLANKET_STEP_MM = 2.5        # blanket stitch: a prong this far apart
+BLANKET_TACK_MM = 0.5        # ... a pre-cut piece's run tack-down this far inside the edge
+BLANKET_MIN_PRONG_MM = 1.0   # ... a prong at a sharp point is shortened, but not below this
+TWILL_MIN_MM = 25.0          # an open zigzag suits pieces at least 1 in across
 STEP_NAMES = {
     "place": "Fabric outline: shows where the fabric goes",
     "lay_precut": "Machine stops here: lay the cut fabric piece inside the stitched outline",
@@ -76,8 +102,10 @@ def settings(obj: dict) -> dict:
     """An appliqué part's own choices, within the safe limits."""
     a = obj.get("applique") or {}
     how = a.get("how") if a.get("how") in HOWS else "precut"
-    width = float(a.get("width") or COVER_MM)
-    return {"how": how, "width": min(max(width, COVER_RANGE_MM[0]), COVER_RANGE_MM[1])}
+    edge = a.get("edge") if a.get("edge") in EDGES else "satin"
+    width = float(a.get("width") or EDGE_WIDTH_MM[edge])
+    lo, hi = EDGE_RANGE_MM[edge]
+    return {"how": how, "edge": edge, "width": min(max(width, lo), hi)}
 
 
 def why_not(poly) -> str | None:
@@ -213,6 +241,9 @@ def _mitred(center: np.ndarray, half: float, start=None, end=None):
         pts = pts + [pts[-1] + d1 * COVER_STEP_MM * m for m in range(1, trail + 1)]
     P = np.array(pts)
     n = len(P)
+    # a corner's diagonal cut only applies near that corner: a long side that bends back
+    # round (a U shape) would otherwise be cut off far from it
+    near = int(math.ceil((MITRE_MAX + 2.0) * half / COVER_STEP_MM)) + k
     left, right = [], []
     for i in range(n):
         t = _unit(P[min(i + 3, n - 1)] - P[max(i - 3, 0)])
@@ -224,7 +255,7 @@ def _mitred(center: np.ndarray, half: float, start=None, end=None):
         a, b = P[i] + nrm * half, P[i] - nrm * half          # left, right
         lo, hi = 0.0, 1.0                                    # the part of a -> b that is kept
         for corner, sign in ((start, 1.0), (end, -1.0)):
-            if corner is None:
+            if corner is None or (i > lead + near if sign > 0 else i < n - trail - near):
                 continue
             B, d1, d2 = corner
             q = d1 + d2
@@ -294,17 +325,107 @@ def _cover_run(line: LineString, width: float, color: int, rules: dict) -> list:
 def _cover(fabric, ring: LineString, width: float, color: int, rules: dict, hidden) -> list:
     """The satin border along one edge of the fabric, as needle-point runs. Left off where
     a part sewn later hides the edge."""
-    lines = [ring]
-    if hidden is not None and not hidden.is_empty:
-        under = ring.intersection(hidden)
-        if under.length >= HIDDEN_MIN_MM:
-            shown = ring.difference(hidden)
-            parts = [g for g in getattr(shown, "geoms", [shown]) if g.geom_type == "LineString"]
-            # the ring's start point may split one visible stretch in two: join them again
-            if len(parts) >= 2 and Point(parts[0].coords[0]).distance(Point(parts[-1].coords[-1])) < 1e-6:
-                parts = [LineString(list(parts[-1].coords) + list(parts[0].coords)[1:])] + parts[1:-1]
-            lines = [g for g in parts if g.length >= max(5.0, 1.5 * width)]
-    runs = [_cover_run(line, width, color, rules) for line in lines]
+    runs = [_cover_run(line, width, color, rules) for line in _shown(ring, hidden, width)]
+    return [r for r in runs if len(r) >= 2]
+
+
+def _shown(ring: LineString, hidden, width: float) -> list:
+    """The stretches of an edge that no later part hides (the whole ring if none does)."""
+    if hidden is None or hidden.is_empty or ring.intersection(hidden).length < HIDDEN_MIN_MM:
+        return [ring]
+    shown = ring.difference(hidden)
+    parts = [g for g in getattr(shown, "geoms", [shown]) if g.geom_type == "LineString"]
+    # the ring's start point may split one visible stretch in two: join them again
+    if len(parts) >= 2 and Point(parts[0].coords[0]).distance(Point(parts[-1].coords[-1])) < 1e-6:
+        parts = [LineString(list(parts[-1].coords) + list(parts[0].coords)[1:])] + parts[1:-1]
+    return [g for g in parts if g.length >= max(5.0, 1.5 * width)]
+
+
+def _zigzag_edge(fabric, line: LineString, width: float) -> list:
+    """An open zigzag along one edge (or the shown stretch of one): 75 % on the fabric,
+    25 % off, a point every ZIGZAG_STEP_MM, running on over its start when it goes round."""
+    on, off = width * ZIGZAG_ON_SHARE, width * (1.0 - ZIGZAG_ON_SHARE)
+    inner = fabric.buffer(-on, quad_segs=8)
+    outer = fabric.buffer(off, quad_segs=8)
+    if inner.is_empty:
+        inner = fabric.buffer(-on / 2.0, quad_segs=8)
+        if inner.is_empty:
+            return []
+    inner_b, outer_b = inner.boundary, outer.boundary
+    closed = Point(line.coords[0]).distance(Point(line.coords[-1])) < 1e-6
+    n = max(8, int(math.ceil(line.length / ZIGZAG_STEP_MM)))
+    n += n % 2
+    extra = ZIGZAG_OVERLAP if closed else 0
+    pts = []
+    for k in range(n + 1 + extra):
+        p = line.interpolate(line.length * (k % n if closed and k > n else k) / n)
+        q = nearest_points(p, inner_b if k % 2 else outer_b)[1]
+        pts.append((q.x, q.y))
+    return pts
+
+
+def _blanket_edge(fabric, line: LineString, depth: float) -> list:
+    """Blanket stitch along one edge: a run on the edge with a prong into the fabric at
+    right angles every BLANKET_STEP_MM, one on every corner (along its middle), each prong
+    in and straight back out. A prong that would leave the fabric is shortened."""
+    closed = Point(line.coords[0]).distance(Point(line.coords[-1])) < 1e-6
+    m = max(8, int(math.ceil(line.length / COVER_STEP_MM)))
+    dense = np.array([line.interpolate(line.length * k / m).coords[0] for k in range(m + 1)])
+    corners = _corner_points(dense, closed)
+    # stops along the edge: every corner, and evenly spaced in between (a closed edge
+    # starts at its first corner)
+    at = [line.length * i / m for i, _a, _b in corners]
+    if closed and at and at[0] > 1e-6:
+        first = at[0]
+        line = LineString(list(substring(line, first, line.length).coords)
+                          + list(substring(line, 0, first).coords)[1:])
+        at = [t - first for t in at]
+    marks = sorted({0.0, line.length} | set(at))
+    stops = []
+    for a, b in zip(marks[:-1], marks[1:]):
+        if b - a < 1e-6:
+            continue
+        k = max(1, int(round((b - a) / BLANKET_STEP_MM)))
+        stops += [a + (b - a) * j / k for j in range(k)]
+    stops.append(line.length)
+    keep = fabric.buffer(-0.2, quad_segs=4)
+    run = []
+    for n_stop, t in enumerate(stops):
+        if closed and n_stop == len(stops) - 1:
+            run.append(tuple(np.array(line.interpolate(t).coords[0])))     # back at the start
+            break
+        p = np.array(line.interpolate(t).coords[0])
+        d = 0.6
+        a = np.array(line.interpolate(max(0.0, t - d)).coords[0])
+        b = np.array(line.interpolate(min(line.length, t + d)).coords[0])
+        if closed and (t < d or t > line.length - d):
+            a = np.array(line.interpolate((t - d) % line.length).coords[0])
+            b = np.array(line.interpolate((t + d) % line.length).coords[0])
+        u_in, u_out = _unit(p - a), _unit(b - p)
+        tang = _unit(u_in + u_out) if float(u_in @ u_out) > -0.9 else u_out
+        normal = np.array([-tang[1], tang[0]])
+        if not keep.contains(Point(*(p + normal * 0.5))):
+            normal = -normal
+        run.append(tuple(p))
+        reach = depth
+        while reach >= BLANKET_MIN_PRONG_MM and not keep.contains(Point(*(p + normal * reach))):
+            reach *= 0.8
+        if reach >= BLANKET_MIN_PRONG_MM:
+            run += [tuple(p + normal * reach), tuple(p)]
+    return run
+
+
+def _edge(fabric, ring: LineString, s: dict, color: int, rules: dict, hidden) -> list:
+    """The finishing edge along one ring, as needle-point runs: satin, open zigzag or
+    blanket stitch. Left off where a part sewn later hides the edge."""
+    if s["edge"] == "satin":
+        return _cover(fabric, ring, s["width"], color, rules, hidden)
+    runs = []
+    for line in _shown(ring, hidden, s["width"]):
+        if s["edge"] == "zigzag":
+            runs.append(_zigzag_edge(fabric, line, s["width"]))
+        else:
+            runs.append(_blanket_edge(fabric, line, s["width"]))
     return [r for r in runs if len(r) >= 2]
 
 
@@ -333,9 +454,9 @@ def add(plan: dict, objects: list, palette: list, order: list, rules: dict) -> t
     groups: dict = {}
     for i, o in found:
         s = settings(o)
-        groups.setdefault((o["color"], s["how"]), []).append((i, o, s))
+        groups.setdefault((o["color"], s["how"], s["edge"]), []).append((i, o, s))
     stitched = [q for q in objects if not q.get("applique")]
-    for (color, how), members in sorted(groups.items(), key=lambda kv: rank.get(kv[0][0], 0)):
+    for (color, how, edge), members in sorted(groups.items(), key=lambda kv: rank.get(kv[0][0], 0)):
         # Where these steps go: where this thread would have sewn, or sooner if a detail
         # that lies inside the fabric would otherwise be sewn first (it belongs on top).
         inside = set()
@@ -357,7 +478,7 @@ def add(plan: dict, objects: list, palette: list, order: list, rules: dict) -> t
                 at = k
                 break
         after = {b.get("color") for b in blocks[at:] if not b.get("applique")}
-        width = max(s["width"] for _i, _o, s in members)
+        width = max(s["width"] for _i, _o, s in members) if edge == "satin" else COVER_MM
         on_top = unary_union([_shape(q) for q in stitched if q["color"] in after] or [Polygon()])
         over = _solid([q for q in stitched if q["color"] in after], width)
         # (a fabric edge that touches such a part is under it: the fabric runs on beneath)
@@ -370,9 +491,14 @@ def add(plan: dict, objects: list, palette: list, order: list, rules: dict) -> t
                 continue
             for ring in _rings(fabric):
                 place.append(_run(ring, rules))
-            if how == "precut":
+            if how == "precut" and edge == "satin":
                 for ring in _rings(fabric):
                     tack.append(_zigzag(fabric, ring, s["width"]))
+            elif how == "precut" and edge == "blanket":
+                for ring in _rings(fabric.buffer(-BLANKET_TACK_MM)):
+                    tack.append(_run(ring, rules))
+            elif how == "precut":
+                pass                                  # the open zigzag holds it down itself
             elif how == "trim":
                 for ring in _rings(fabric.buffer(-TACK_RUN_INSET_MM)):
                     once = _run(ring, rules)
@@ -384,10 +510,12 @@ def add(plan: dict, objects: list, palette: list, order: list, rules: dict) -> t
                 # the border follows the part's own edge (the fabric's tucked-under edge
                 # has steps where the covering parts begin and end)
                 for ring in _rings(fabric_shape(o["poly"], on_top, None, s["width"])):
-                    cover.extend(_cover(fabric, ring, s["width"], color, rules, hidden))
-            cut = fabric.buffer(CUT_GROW_MM, join_style=1) if how == "precut" else fabric
+                    cover.extend(_edge(fabric, ring, s, color, rules, hidden))
+            grow = how == "precut" and edge == "satin"
+            cut = fabric.buffer(CUT_GROW_MM, join_style=1) if grow else fabric
             x0, y0, x1, y1 = cut.bounds
-            info.append({"i": i, "hex": hex_of(palette[color]), "how": how, "width": s["width"],
+            info.append({"i": i, "hex": hex_of(palette[color]), "how": how, "edge": edge,
+                         "width": s["width"],
                          "rings": [_flat(r) for r in _rings(fabric)],
                          "cut": [_flat(r) for r in _rings(cut)],
                          "size_mm": [round(x1 - x0, 1), round(y1 - y0, 1)]})
@@ -456,7 +584,14 @@ def advice(objects: list) -> list[str]:
                 if left.area < 0.5 * hole.area:
                     out.append("A cut-out in a fabric piece is small, so the border covers most "
                                "of it. A narrower border shows more of it.")
-        if s["how"] != "raw" and s["width"] < COVER_NARROW_MM:
+        edge = s["edge"] if s["how"] != "raw" else None
+        if edge == "zigzag" and big is not None and big.buffer(-TWILL_MIN_MM / 2.0).is_empty:
+            out.append("An open zigzag edge suits pieces at least 1 in across, like sports "
+                       "letters and numbers. On a smaller piece a satin border holds better.")
+        if edge == "blanket" and s["how"] == "trim":
+            out.append("A blanket stitch edge shows any fabric left beside it. Trim very close, "
+                       "or cut the piece first with the cut file.")
+        if edge == "satin" and s["width"] < COVER_NARROW_MM:
             out.append(f"A fabric piece has a border under {COVER_NARROW_MM:.0f} mm wide. The "
                        "fabric's cut edge can poke out; 4 mm hides it well.")
     return list(dict.fromkeys(out))
@@ -478,9 +613,20 @@ def steps(pieces: list) -> list[str]:
     hows = {p["how"] for p in pieces}
     out = ["Iron fusible web (such as HeatnBond Lite) on the back of the appliqué fabric first, "
            "unless the edge is left raw."]
-    if "precut" in hows:
+    cut = {p.get("edge", "satin") for p in pieces if p["how"] == "precut"}
+    if cut == {"satin"}:
         out.append("Cut the fabric pieces with the cut file (or the printed shapes). "
                    "They are 1 mm bigger than the stitched outline all round.")
+    elif cut and "satin" in cut:
+        out.append("Cut the fabric pieces with the cut file (or the printed shapes). Pieces "
+                   "with a satin border are 1 mm bigger than the stitched outline; pieces "
+                   "with a zigzag or blanket stitch edge are exactly its size.")
+    elif cut:
+        out.append("Cut the fabric pieces with the cut file (or the printed shapes). They are "
+                   "exactly the size of the stitched outline, so cut carefully.")
+    if any(p.get("edge") == "zigzag" for p in pieces):
+        out.append("For tackle twill, use heat-seal twill (or fuse it) and match the thread "
+                   "to the twill.")
     out.append("The machine sews an outline, then stops. Lay the fabric on the outline and press start.")
     if "trim" in hows:
         out.append("After the tack-down it stops again: take the hoop off without unhooping, "
