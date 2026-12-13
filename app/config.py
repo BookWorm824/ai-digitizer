@@ -33,7 +33,7 @@ RULES: dict = {
     "text_run_mm": 4.0,           # lettering shorter than this is sewn as running-stitch letters
                                   # (satin letters under 4 mm close up: tried at 3.7 mm)
     "satin_net_min_mm": 1.1,      # lines of a web drawn this wide or more are narrow satin
-    "text_narrow_satin_mm": 4.0,  # from here to 6 mm letters are a narrow (0.8-1.2 mm) satin
+    "text_narrow_satin_mm": 4.0,  # from here to 6 mm letters are a narrow (1.0-1.2 mm) satin
     "min_text_mm": 6.0,           # smallest cap height that reads cleanly in satin (Hatch, Melco)
     "auto_drop_text_mm": 2.0,     # text under this can't be read in thread: left out unless kept
     # Density and stitch lengths
@@ -56,6 +56,10 @@ RULES: dict = {
     # mm of push past the end of full-density satin). Less on columns under 2 mm wide, none
     # on ends that join, tuck or mitre into another stroke.
     "push_comp_mm": 0.2,
+    # Shortest satin stitch: where a column is narrower, its stitches are tilted along it
+    # until each is this long (Embroidery Legacy: satin at least 1 mm, each stitch at least
+    # 1 mm; 0.5 mm stitches sink, 0.4 mm can break thread or needle).
+    "satin_stitch_min_mm": 1.0,
     "overlap_mm": 0.4,            # how far a color reaches under the colors sewn after it
     "under_border_share": 0.5,    # ...and under a satin border: this share of the border's
                                   # width (fabric presets: 0.65 on knits, 0.85 fleece/towels)

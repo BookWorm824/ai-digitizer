@@ -488,15 +488,57 @@ def columns(piece: Polygon) -> list[dict]:
             if len(idx) < 3:
                 continue
             lo, hi = idx[0], idx[-1] + 1
+            c_all = c
             c, h, left, right = c[lo:hi], h[lo:hi], left[lo:hi], right[lo:hi]
             left, right = _smooth(left, 3), _smooth(right, 3)
             h = np.linalg.norm(left - right, axis=1) / 2
             # (a free end where the shape simply stops is sewn a little short for push; an
             # end at a corner split laps the next leg and keeps its length)
             push = (not closed and a == 0 and free_end[0], not closed and b == n_c and free_end[1])
+            # (where the shape thins to a point past the satin's end, the point is sewn as a
+            # short run out to the tip and back)
+            tips = (_tip(c_all[:lo + 1][::-1], piece, 2 * h[0]) if push[0] else None,
+                    _tip(c_all[hi - 1:], piece, 2 * h[-1]) if push[1] else None)
             out.append({"center": c, "half": h, "left": left, "right": right,
-                        "outline": column_outline(c, h, left, right), "push": push})
+                        "outline": column_outline(c, h, left, right), "push": push,
+                        "tips": tips})
     return _end_under_through(out)
+
+
+TIP_MAX_WIDTH_MM = 1.3   # a satin end narrower than this, where the shape goes on to a point,
+TIP_MIN_MM = 0.4         # ... at least this much further, gets a run out to the tip and back
+TIP_SPREAD_MM = 0.15     # (the run stops this short of the very point: thread is that wide)
+
+
+def _tip(line: np.ndarray, piece: Polygon, end_width: float):
+    """The point of a shape past a satin end: `line` runs from the column's end outward along
+    its centre line. Embroidery Legacy (training 12-12): satin starts where the shape is about
+    1 mm wide; the thinner point is sewn as a run out to the tip, never a needle-sharp satin.
+    Returns the tip, or None where the end isn't a narrowing point."""
+    if end_width > TIP_MAX_WIDTH_MM or len(line) < 2:
+        return None
+    start = np.asarray(line[0], float)
+    inside = [q for q in np.asarray(line, float)[1:] if piece.buffer(0.05).contains(Point(q))]
+    last = inside[-1] if inside else start
+    d = last - (inside[-2] if len(inside) > 1 else start)
+    if np.linalg.norm(d) < 1e-9:
+        d = last - start
+    nrm = np.linalg.norm(d)
+    if nrm < 1e-9:
+        return None
+    d = d / nrm
+    ray = LineString([last, last + d * 3.0]).intersection(piece)
+    far = last
+    for g in getattr(ray, "geoms", [ray]):
+        if g.is_empty or g.geom_type != "LineString":
+            continue
+        q = np.asarray(g.coords)
+        if Point(q[0]).distance(Point(last)) < 0.05:
+            far = q[-1]
+    tip = np.asarray(far, float) - d * TIP_SPREAD_MM
+    if np.linalg.norm(tip - start) < TIP_MIN_MM or (tip - start) @ d <= 0:
+        return None
+    return (float(tip[0]), float(tip[1]))
 
 
 JOINT_TUCK_MM = 0.3      # a column ending at a joint reaches this far under the through column
@@ -542,6 +584,8 @@ def _end_under_through(cols: list) -> list:
             a, b = cut
             p0, p1 = col.get("push") or (False, False)
             col["push"] = (p0 and a == 0, p1 and b == len(c))   # a tucked end joins
+            t0, t1 = col.get("tips") or (None, None)
+            col["tips"] = (t0 if a == 0 else None, t1 if b == len(c) else None)
             col.update(center=c[a:b], half=h[a:b], left=col["left"][a:b],
                        right=col["right"][a:b])
             col["outline"] = column_outline(col["center"], col["half"], col["left"], col["right"])
@@ -622,7 +666,7 @@ def satin_objects(cols: list, color: int) -> list[dict]:
         out.append({"kind": "satin", "color": color, "center": c["center"], "half": c["half"],
                     "left": c.get("left"), "right": c.get("right"), "outline": c["outline"],
                     "width_mm": 2 * float(np.median(c["half"])),
-                    "area_mm2": float(c["outline"].area), "push": c.get("push")})
+                    "area_mm2": float(c["outline"].area), "push": c.get("push"), "tips": c.get("tips")})
     return out
 
 

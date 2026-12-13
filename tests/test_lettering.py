@@ -257,10 +257,11 @@ def test_thin_original_lettering_stays_a_fine_line():
 
 def test_satin_letters_need_room_for_their_strokes():
     # under 4 mm letters are sewn as lines; from 4 mm a narrow satin, thin enough that the
-    # letters stay open (both counters of a B still show)
+    # letters stay open (both counters of a B still show), and never under 1 mm (Embroidery
+    # Legacy training 12-12: thinner satin sinks)
     assert all(o["kind"] == "run" for o in L.objects(L.layout("AB", 3.5, 0, 0), 0, RULES))
     narrow = L.objects(L.layout("B", 4.5, 0, 0), 0, RULES)
-    assert all(o["kind"] == "satin" and o["width_mm"] <= 0.95 for o in narrow)
+    assert all(o["kind"] == "satin" and 1.0 - 1e-6 <= o["width_mm"] <= 1.05 for o in narrow)
     b = unary_union([o["outline"] for o in narrow])
     assert sum(len(g.interiors) for g in getattr(b, "geoms", [b])) == 2
     assert all(o["kind"] == "satin" for o in L.objects(L.layout("AB", 6.5, 0, 0), 0, RULES))

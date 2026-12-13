@@ -342,6 +342,37 @@ def _push_short(obj: dict, rules: dict) -> dict:
     return out
 
 
+TIP_STITCH_MM = 1.2      # stitch length of the run out to a satin's tip
+
+
+def _out_and_back(p, tip) -> list:
+    """Running stitches from p out to `tip` and back to p (p itself not repeated first)."""
+    p, tip = np.asarray(p, float), np.asarray(tip, float)
+    n = max(1, round(float(np.linalg.norm(tip - p)) / TIP_STITCH_MM))
+    out = [p + (tip - p) * k / n for k in range(1, n + 1)]
+    out += [p + (tip - p) * k / n for k in range(n - 1, -1, -1)]
+    return _tuples(np.array(out))
+
+
+def reverse_satin(obj: dict) -> dict:
+    """The same satin column sewn from its other end: its sides, their settings and the
+    marks on its two ends all swap."""
+    o = dict(obj, center=np.asarray(obj["center"])[::-1], half=np.asarray(obj["half"])[::-1])
+    if obj.get("left") is not None and obj.get("right") is not None:
+        o["left"], o["right"] = np.asarray(obj["right"])[::-1], np.asarray(obj["left"])[::-1]
+    for a, b in (("comp_left", "comp_right"),):
+        va, vb = obj.get(a), obj.get(b)
+        o.pop(a, None), o.pop(b, None)
+        if vb is not None:
+            o[a] = vb[::-1] if isinstance(vb, (list, np.ndarray)) else vb
+        if va is not None:
+            o[b] = va[::-1] if isinstance(va, (list, np.ndarray)) else va
+    for k in ("push", "tips"):
+        if obj.get(k) is not None:
+            o[k] = tuple(obj[k])[::-1]
+    return o
+
+
 def stitch_satin(obj: dict, rules: dict) -> list:
     """One satin column: underlay to suit its width, then the zig-zag top, as one segment."""
     obj = _push_short(obj, rules)
@@ -379,6 +410,8 @@ def stitch_satin(obj: dict, rules: dict) -> list:
         s = np.linspace(0.0, total, n + 1)
         return _tuples(_along(arr, cum, s if forward else s[::-1]))
 
+    min_len = rules.get("satin_stitch_min_mm", 1.0)
+
     def zigzag(a, b, spacing, forward=True, short=False):
         """Stitches crossing from rail a to rail b and back. They are spaced by whichever
         rail is moving faster, so on a curve the outside edge stays solid instead of fanning
@@ -391,10 +424,24 @@ def stitch_satin(obj: dict, rules: dict) -> list:
         span = float(cu[-1])
         n = max(1, math.ceil(span / spacing))
         u = np.linspace(0.0, span, n + 1)
-        mid = np.minimum(u + span / n / 2, span)
         if not forward:
             u = u[::-1]
-            mid = np.maximum(u - span / n / 2, 0.0)
+        # Where the column is so narrow that a stitch straight across it would be shorter
+        # than the shortest satin stitch (1 mm: shorter ones sink into the fabric and can
+        # break thread), the stitch is tilted along the column until it is that long
+        # (Embroidery Legacy training 12-12: "tilt the stitches so each one is at least
+        # 1 mm"; tapering ends, tiny windows, thin strokes)
+        across = np.linalg.norm(_along(a, cu, u) - _along(b, cu, u), axis=1)
+        lean = np.sqrt(np.maximum(min_len * min_len - across * across, 0.0))
+        lean = np.maximum(lean, span / n / 2)
+        tilted = lean > span / n / 2 + 1e-9
+        lean = np.minimum(lean, span)
+        if forward:            # (at the far end the last tilted stitches step back from it)
+            u = np.where(tilted, np.minimum(u, span - lean), u)
+            mid = np.minimum(u + lean, span)
+        else:
+            u = np.where(tilted, np.maximum(u, lean), u)
+            mid = np.maximum(u - lean, 0.0)
         pa, pb = _along(a, cu, u), _along(b, cu, mid)
         if short and len(da) > 2:
             where = (cu[:-1] + cu[1:]) / 2
@@ -458,6 +505,18 @@ def stitch_satin(obj: dict, rules: dict) -> list:
     # (short stitches on the inside of tight curves only on columns wide enough to need
     # them: on small lettering they leave the inside edge ragged; pros turn them off)
     pts += zigzag(left, right, spacing, top_forward, short=width >= SHORT_STITCH_MIN_W_MM)
+    # A point thinner than a satin can be (past a tapering end) is a run out to the tip and
+    # back, sewn where the needle first reaches that end (under the top stitching if it can)
+    tips = obj.get("tips") or (None, None)
+    if tips[1] is not None and pts:
+        reach = float(half[-1]) + 0.4
+        i = next((k for k, q in enumerate(pts) if dist(q, center[-1]) <= reach), None)
+        if i is not None:            # (from the middle of the end, along the column)
+            e = (float(center[-1][0]), float(center[-1][1]))
+            pts = pts[:i + 1] + [e] + _out_and_back(e, tips[1]) + pts[i + 1:]
+    if tips[0] is not None and pts:
+        e = (float(center[0][0]), float(center[0][1]))
+        pts = [e] + _out_and_back(e, tips[0]) + pts
     satin_max = rules.get("satin_max_mm", 7.0)
     if width + 2 * grow > satin_max:
         # every crossing of the column (underlay, the step to the top, the top) is split
@@ -1450,9 +1509,7 @@ def _toward_ends(obj: dict) -> dict:
         flip = (math.dist(c[-1], entry) < math.dist(c[0], entry)) if entry else \
             (math.dist(c[0], exit_) < math.dist(c[-1], exit_))
         if flip:
-            o["center"], o["half"] = c[::-1], np.asarray(obj["half"])[::-1]
-            if obj.get("left") is not None and obj.get("right") is not None:
-                o["left"], o["right"] = np.asarray(obj["right"])[::-1], np.asarray(obj["left"])[::-1]
+            o = reverse_satin(o)
     return o
 
 
@@ -1514,12 +1571,7 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
             if obj.get("seq") is None and not obj.get("block") and segments and not obj.get("entry"):
                 # the same column sewn from its other end, so the sewing order can enter
                 # it from whichever end is nearer (letters of a traced word joined, not cut)
-                back = dict(obj, center=np.asarray(obj["center"])[::-1],
-                            half=np.asarray(obj["half"])[::-1])
-                if obj.get("left") is not None and obj.get("right") is not None:
-                    back["left"] = np.asarray(obj["right"])[::-1]
-                    back["right"] = np.asarray(obj["left"])[::-1]
-                alt = stitch_satin(back, orules)
+                alt = stitch_satin(reverse_satin(obj), orules)
             if obj.get("block") and segments:
                 # a small block starts and ends at the middle of its two ends (the extra half
                 # stitch lies along the end stitch, unseen): the hop to the next window in a

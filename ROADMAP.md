@@ -328,7 +328,10 @@ missing. The changes, in order, one round each:
 
 1. Free ends of satins sewn short for push (the fabric spreads them back).
    **Built 12-12 (committed, not pushed).**
-2. Satins at least 1 mm wide, thin satins tilted, letters run right to their tips.
+2. Satins at least 1 mm wide, thin satins tilted, points run out to their tips.
+   **Built 12-12 (committed, not pushed):** stitches across a column narrower than 1 mm
+   are tilted until each is 1 mm long; a shape that thins to a point past the satin gets
+   a run out to the tip and back; small letters' narrow satin is at least 1 mm.
 3. Extra underlay under satin joins (T bars, where two strokes meet).
 4. Fill underlay rows at least 3 mm apart, and a little off square on knits; no edge-run
    underlay on knits and soft hats.

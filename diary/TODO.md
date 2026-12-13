@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-12 evening (Embroidery Legacy round 1, push compensation, committed)
+Last updated: 2026-12-12 night (Lauren: "Yes, keep going"; round 2, satin at least 1 mm, committed)
 
 ## Waiting on Lauren
 - Appliqué edges and touching pieces are pushed (12-12): run `start.bat` to update, then
@@ -40,7 +40,12 @@ Last updated: 2026-12-12 evening (Embroidery Legacy round 1, push compensation, 
       Training DONE 12-12: 168 transcripts read, rule sheet and app comparison written
       (diary 12-12 1530). Rounds listed in `ROADMAP.md` ("Lessons from the Embroidery
       Legacy channel"). Round 1 (push: free satin ends sewn short) built and committed,
-      not pushed. Next: round 2 (1 mm satin floor), then underlay rounds.
+      not pushed. Round 2 (satin at least 1 mm: tilted thin stitches, runs out to points,
+      1 mm small letters) built and committed, not pushed (Lauren: "Yes, keep going").
+      Next: round 3 (extra underlay under satin joins), then the underlay spacing round.
+- [ ] VP3 files: stitch positions drift up to 0.2 mm from the design (the other formats
+      are exact), so the 0.3 mm size check can fail by a hair and show a red "don't sew it"
+      message (fish_bands at 2.25 in did until 12-12). Fix the VP3 rounding or the check.
 - [ ] Varsity outline design at 3.5 in: a corner where an outline turns sharply piles thread
       about 10 layers deep (it was there before 12-12; push made the spot just big enough to
       warn). Fan the inside of tight satin turns less.

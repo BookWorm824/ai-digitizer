@@ -57,9 +57,12 @@ SATIN_MAX_RATIO = 0.2        # a satin stroke wider than this x the cap height c
 SATIN_TEXT_MM = 6.0          # satin lettering starts at this cap height; smaller letters are
                              # runs (running_stitch.md: 4-6 mm double run or bean)
 NARROW_TEXT_MM = 4.0         # from here up to SATIN_TEXT_MM, letters are a narrow satin
-NARROW_MIN_MM = 0.8          # (0.8-1.2 mm): bean letters sink into twill, pique and caps and
+NARROW_MIN_MM = 1.0          # (1.0-1.2 mm): bean letters sink into twill, pique and caps and
                              # look pale from 3 ft; a narrow satin reads bolder (Embroidery
-                             # Legacy group, members' advice on small left-chest lettering)
+                             # Legacy group, members' advice on small left-chest lettering).
+                             # Never under 1 mm: judge small text by its column width
+                             # (Embroidery Legacy videos 12-12; production files' narrowest
+                             # satin 1.0-1.8 mm)
 SPLIT_SATIN_MAX = 1.7        # split satin serves strokes up to about 12 mm (1.7 x the
                              # longest stitch); wider strokes are filled
 LIGHT_MM = 0.85              # lettering traced thinner than this is retyped as a fine line
@@ -967,7 +970,7 @@ LINE_W_MM = 0.45     # a running-stitch letter's line is about one thread wide
 
 
 def _as_narrow(pl: Placement) -> Placement:
-    """The same letter as a narrow satin (0.8-1.2 mm, about a fifth of the cap height),
+    """The same letter as a narrow satin (1.0-1.2 mm, about a fifth of the cap height),
     keeping its box so the spacing of the word doesn't change."""
     w = float(np.clip(SATIN_MAX_RATIO * pl.H, NARROW_MIN_MM, 1.2))
     if abs(w - pl.w) < 1e-6:
