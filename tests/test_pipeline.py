@@ -310,6 +310,31 @@ def test_export_files_read_back_with_the_same_stitches(tmp_path):
         assert Path(info["path"]).stat().st_size > 100
 
 
+def test_every_file_puts_each_stitch_where_the_design_has_it(tmp_path):
+    # positions that fall between the files' tenth-of-a-millimetre steps, and a second color
+    # starting off the grid: the VP3 writer cut the decimals off instead of rounding, and its
+    # stitches landed up to 0.2 mm off (so the size check failed it: "don't sew it")
+    import pyembroidery
+    rng = np.random.default_rng(3)
+    segs = [[(float(x), float(y)) for x, y in
+             (start + np.cumsum(rng.uniform(-3.0, 3.0, (60, 2)), axis=0)).round(3)]
+            for start in (np.array([20.03, 20.07]), np.array([31.36, 8.94]))]
+    plan = {"blocks": [{"color": 0, "rgb": (20, 40, 160), "segments": [segs[0]]},
+                       {"color": 1, "rgb": (200, 30, 30), "segments": [segs[1]]}],
+            "stitch_count": 120, "trims": 1}
+    allp = np.array(segs[0] + segs[1])
+    plan["bounds"] = (*allp.min(axis=0), *allp.max(axis=0))
+    want = np.round(allp * 10) / 10
+    files = export.write_files(plan, tmp_path, "grid")
+    for fmt, info in files.items():
+        assert info["ok"], fmt
+        back = pyembroidery.read(info["path"])
+        got = np.array([(x, y) for x, y, c in back.stitches
+                        if (c & pyembroidery.COMMAND_MASK) == pyembroidery.STITCH], float) / 10
+        got = got - got[0] + want[0]                   # (files may move the start to 0, 0)
+        assert np.abs(got - want).max() < 0.051, fmt
+
+
 # ------------------------------------------------------------------------------ end to end
 
 @pytest.mark.parametrize("name", ALL_IMAGES)

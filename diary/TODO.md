@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-12 night (Lauren: "Yes, keep going"; round 2, satin at least 1 mm, committed)
+Last updated: 2026-12-14 (Lauren: "Yes, fix VP3 first"; VP3 fix committed)
 
 ## Waiting on Lauren
 - Appliqué edges and touching pieces are pushed (12-12): run `start.bat` to update, then
@@ -43,12 +43,14 @@ Last updated: 2026-12-12 night (Lauren: "Yes, keep going"; round 2, satin at lea
       not pushed. Round 2 (satin at least 1 mm: tilted thin stitches, runs out to points,
       1 mm small letters) built and committed, not pushed (Lauren: "Yes, keep going").
       Next: round 3 (extra underlay under satin joins), then the underlay spacing round.
-- [ ] VP3 files: stitch positions drift up to 0.2 mm from the design (the other formats
-      are exact), so the 0.3 mm size check can fail by a hair and show a red "don't sew it"
-      message (fish_bands at 2.25 in did until 12-12). Fix the VP3 rounding or the check.
+- [x] VP3 files: stitch positions drifted up to 0.2 mm from the design (the other formats
+      were exact), so the 0.3 mm size check could fail by a hair and show a red "don't sew
+      it" message. FIXED 12-14 (Lauren: "Yes, fix VP3 first"), committed, not pushed:
+      positions are rounded to whole tenths of a millimetre before any file is written.
 - [ ] Varsity outline design at 3.5 in: a corner where an outline turns sharply piles thread
       about 10 layers deep (it was there before 12-12; push made the spot just big enough to
-      warn). Fan the inside of tight satin turns less.
+      warn). Fan the inside of tight satin turns less. The same red "thread piles up"
+      warning shows on varsity_outline at 10 in (12 layers) and mascot_bear at 10 in (11).
 - [ ] **In progress overnight 12-10 to 12-11** (Lauren: "I'm going to bed for the night - keep
       going down the list and adding features - use chrome if you need internet").
       Done so far (see Done): rest of Step 4, fill under satin borders, lettering power,

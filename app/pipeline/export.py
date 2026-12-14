@@ -21,9 +21,15 @@ FORMATS = ("pes", "dst", "jef", "exp", "vp3", "xxx")
 
 
 def build_pattern(plan: dict) -> EmbPattern:
+    # Machine files store whole tenths of a millimetre. Positions are rounded here, once:
+    # left as decimals, the VP3 writer cuts the decimals off every move and every colour's
+    # start instead of rounding, and its stitches landed up to 0.2 mm off (12-14)
+    def unit(v: float) -> int:
+        return int(round(v * UNITS_PER_MM))
+
     pattern = EmbPattern()
     first = True
-    last = (0.0, 0.0)
+    last = (0, 0)
     for n, block in enumerate(plan["blocks"]):
         r, g, b = block["rgb"]
         thread = EmbThread()
@@ -31,14 +37,14 @@ def build_pattern(plan: dict) -> EmbPattern:
         thread.description = f"Color {n + 1}"
         pattern.add_thread(thread)
         for s, seg in enumerate(block["segments"]):
-            x0, y0 = seg[0][0] * UNITS_PER_MM, seg[0][1] * UNITS_PER_MM
+            x0, y0 = unit(seg[0][0]), unit(seg[0][1])
             if not first:
                 pattern.add_stitch_absolute(TRIM, last[0], last[1])
                 if s == 0:
                     pattern.add_stitch_absolute(COLOR_CHANGE, last[0], last[1])
             pattern.add_stitch_absolute(JUMP, x0, y0)
             for x, y in seg:
-                last = (x * UNITS_PER_MM, y * UNITS_PER_MM)
+                last = (unit(x), unit(y))
                 pattern.add_stitch_absolute(STITCH, last[0], last[1])
             first = False
     pattern.add_stitch_absolute(END, last[0], last[1])
