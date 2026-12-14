@@ -343,6 +343,29 @@ def _push_short(obj: dict, rules: dict) -> dict:
 
 
 TIP_STITCH_MM = 1.2      # stitch length of the run out to a satin's tip
+JOIN_PATCH_MIN_W_MM = 2.0  # columns at least this wide get stitches holding their joins
+JOIN_PATCH_POINTS = 6      # needle points back and forth across the seam
+JOIN_PATCH_REACH_MM = 0.8  # how far each side of the seam they reach (less on narrow strokes)
+
+
+def _join_patch(center, half, end: int, depth: float) -> list:
+    """A short zigzag across the seam where this column's end (0 or -1) lies `depth` mm past
+    the near edge of the stroke it tucks under: points alternately inside this column and
+    under the other stroke, stepping across the column."""
+    c = np.asarray(center, float)
+    e = c[end]
+    d = e - c[min(3, len(c) - 1)] if end == 0 else e - c[max(-4, -len(c))]
+    nrm = float(np.linalg.norm(d))
+    if nrm < 1e-9:
+        return []
+    d /= nrm
+    n = np.array([-d[1], d[0]])
+    h = float(np.asarray(half, float)[end])
+    seam = e - d * depth
+    reach = min(JOIN_PATCH_REACH_MM, 0.5 * h + 0.3)
+    across = np.linspace(-0.6 * h, 0.6 * h, JOIN_PATCH_POINTS)
+    out = [seam + n * t + d * (reach if k % 2 else -reach) for k, t in enumerate(across)]
+    return _tuples(np.array(out))
 
 
 def _out_and_back(p, tip) -> list:
@@ -367,7 +390,7 @@ def reverse_satin(obj: dict) -> dict:
             o[a] = vb[::-1] if isinstance(vb, (list, np.ndarray)) else vb
         if va is not None:
             o[b] = va[::-1] if isinstance(va, (list, np.ndarray)) else va
-    for k in ("push", "tips"):
+    for k in ("push", "tips", "joins"):
         if obj.get(k) is not None:
             o[k] = tuple(obj[k])[::-1]
     return o
@@ -504,7 +527,22 @@ def stitch_satin(obj: dict, rules: dict) -> list:
         spacing = float(obj["spacing_mm"])
     # (short stitches on the inside of tight curves only on columns wide enough to need
     # them: on small lettering they leave the inside edge ragged; pros turn them off)
+    under_end = len(pts)                       # (what is sewn before the top stitching)
     pts += zigzag(left, right, spacing, top_forward, short=width >= SHORT_STITCH_MIN_W_MM)
+    # Where an end tucks under another stroke, a few stitches back and forth across the seam
+    # hold the two together, sewn before this column's top stitching and the other stroke
+    # (Embroidery Legacy's "paranoid underlay", training 12-14: satins whose stitches run
+    # different ways pull apart at a join and show the fabric; seen on screen at
+    # isEEKVaLr_Q 5:30, a 6-point zigzag under a G's crossbar)
+    joins = obj.get("joins") or (None, None)
+    if width >= JOIN_PATCH_MIN_W_MM:
+        if joins[1] is not None:
+            reach = float(half[-1]) + 0.4
+            i = next((k for k in range(under_end) if dist(pts[k], center[-1]) <= reach), None)
+            if i is not None:                    # (only where the needle gets there first)
+                pts = pts[:i + 1] + _join_patch(center, half, -1, joins[1]) + pts[i + 1:]
+        if joins[0] is not None:
+            pts = _join_patch(center, half, 0, joins[0]) + pts
     # A point thinner than a satin can be (past a tapering end) is a run out to the tip and
     # back, sewn where the needle first reaches that end (under the top stitching if it can)
     tips = obj.get("tips") or (None, None)

@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-14 (Lauren: "Yes, fix VP3 first"; VP3 fix committed)
+Last updated: 2026-12-14 afternoon (Lauren: "Go to round 3"; letter join stitches committed)
 
 ## Waiting on Lauren
 - Appliqué edges and touching pieces are pushed (12-12): run `start.bat` to update, then
@@ -42,7 +42,11 @@ Last updated: 2026-12-14 (Lauren: "Yes, fix VP3 first"; VP3 fix committed)
       Legacy channel"). Round 1 (push: free satin ends sewn short) built and committed,
       not pushed. Round 2 (satin at least 1 mm: tilted thin stitches, runs out to points,
       1 mm small letters) built and committed, not pushed (Lauren: "Yes, keep going").
-      Next: round 3 (extra underlay under satin joins), then the underlay spacing round.
+      Round 3 (stitches holding letter joins) built and committed, not pushed (Lauren:
+      "Go to round 3"). Next: round 4, fill underlay rows at least 3 mm apart and no edge
+      runs on knits and soft hats.
+- [ ] Join stitches for traced shapes too: sew a column that tucks under another before
+      that column (today only lettering is sure to), then give its end the same zigzag.
 - [x] VP3 files: stitch positions drifted up to 0.2 mm from the design (the other formats
       were exact), so the 0.3 mm size check could fail by a hair and show a red "don't sew
       it" message. FIXED 12-14 (Lauren: "Yes, fix VP3 first"), committed, not pushed:

@@ -661,8 +661,12 @@ def letter_strokes(pl: Placement, style: str = "block", sew: bool = False) -> li
                 cuts.append(("ext", max(0.0, TUCK_MM - pl.w / 2) if sew else pl.w / 2))
             else:
                 cuts.append(None)
+        # (a tucked end: how far its tip lies past the near edge of the stroke it ends
+        # under, for the stitches that hold the join together)
+        joins = tuple(pl.w / 2 + c[1] if (k[0] == "tuck" and c and c[0] == "ext") else None
+                      for k, c in zip(ks, cuts))
         out.append({"pts": mm, "cut0": cuts[0], "cut1": cuts[1], "dot": False, "ret": ret,
-                    "push": (free[0], free[1])})
+                    "push": (free[0], free[1]), "joins": joins})
     return out
 
 
@@ -875,7 +879,8 @@ def objects(pls: list[Placement], color: int, rules: dict, style: str = "block",
                  "left": col["left"], "right": col["right"], "outline": col["outline"],
                  "width_mm": float(pl.w), "area_mm2": float(col["outline"].area), "seq": seq,
                  "spacing_width": float(pl.w),
-                 "text_h": float(pl.H), "push": st.get("push")}
+                 "text_h": float(pl.H), "push": st.get("push"),
+                 "joins": st.get("joins")}
             if text_style:
                 o.update(text_style)
             # The plan says where each stroke ends: at its far end, or (sewn out along its

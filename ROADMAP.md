@@ -333,6 +333,10 @@ missing. The changes, in order, one round each:
    are tilted until each is 1 mm long; a shape that thins to a point past the satin gets
    a run out to the tip and back; small letters' narrow satin is at least 1 mm.
 3. Extra underlay under satin joins (T bars, where two strokes meet).
+   **Built 12-14 for lettering (committed, not pushed):** where a letter stroke 2 mm or
+   wider tucks under another (H, A crossbars, E's middle arm, R's bowl and leg), a 6-point
+   zigzag across the seam is sewn first, under both strokes. Still to do: traced shapes
+   (their tucked columns must first be sewn before the column over them).
 4. Fill underlay rows at least 3 mm apart, and a little off square on knits; no edge-run
    underlay on knits and soft hats.
 5. Pull compensation without the extra width term.
