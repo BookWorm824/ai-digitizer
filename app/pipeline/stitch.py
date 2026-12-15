@@ -1580,10 +1580,14 @@ def _toward_ends(obj: dict) -> dict:
     return o
 
 
-def _held_by_earlier(objects: list, order: list):
+ONE_CRUST_SHARE = 0.8      # a part this much on top of earlier solid stitching: no underlay
+
+
+def _held_by_earlier(objects: list, order: list, shapes: dict | None = None):
     """For each color, a prepared shape of the solid stitching sewn before it (fills and
     satins of earlier colors), taken in by HELD_DEPTH_MM: where that lies under an edge, the
-    edge is held and needs no pull compensation."""
+    edge is held and needs no pull compensation. `shapes`, if given, gets the same shapes
+    unprepared (to measure how much of a part lies on them)."""
     rank = {c: i for i, c in enumerate(order or [])}
     out = {}
     for c in {o["color"] for o in objects}:
@@ -1595,19 +1599,47 @@ def _held_by_earlier(objects: list, order: list):
         if earlier:
             g = unary_union(earlier).buffer(-HELD_DEPTH_MM)
             out[c] = prep(g) if not g.is_empty else None
+            if shapes is not None and not g.is_empty:
+                shapes[c] = g
     return out
+
+
+def _on_top_share(obj: dict, ground) -> float:
+    """How much of a satin or fill lies on solid stitching sewn before it (0-1)."""
+    if ground is None:
+        return 0.0
+    area = obj["poly"] if obj["kind"] == "fill" else obj.get("outline")
+    if area is None or area.is_empty or area.area <= 0:
+        return 0.0
+    try:
+        return float(area.intersection(ground).area / area.area)
+    except Exception:   # noqa: BLE001 - odd geometry: treat as on fabric
+        return 0.0
 
 
 def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
     stitched = []
-    held = _held_by_earlier(classified["objects"], classified.get("order")) \
+    ground: dict = {}
+    held = _held_by_earlier(classified["objects"], classified.get("order"), ground) \
         if rules.get("comp_per_side", True) else {}
     for src, obj in enumerate(classified["objects"]):
         if obj.get("applique"):
             continue                # fabric, not stitches: its steps are added by applique.py
         if held.get(obj["color"]) is not None and obj["kind"] in ("fill", "satin"):
             obj = dict(obj, _held=held[obj["color"]])
+        # "One crust" (Embroidery Legacy aGCOgiOB8Io 6:00-6:31: a second layer gets no
+        # underlay, the layer under it is its support; GrBqFr0Rh7s 10:24): a satin or fill
+        # lying almost wholly on solid stitching sewn before it is sewn without underlay.
+        # (A satin wider than the zigzag-underlay width keeps a centre run to hold its long
+        # stitches in place: our own caution.) The user's own underlay choice still wins.
+        on_top = (obj["kind"] in ("fill", "satin") and not obj.get("applique")
+                  and _on_top_share(obj, ground.get(obj["color"])) >= ONE_CRUST_SHARE)
+        if on_top and obj["kind"] == "satin" and obj.get("underlay") is None:
+            wide = 2 * float(np.median(obj["half"])) >= rules["satin_zigzag_mm"]
+            obj = dict(obj, underlay="center" if wide else "none")
         obj, orules = own_settings(obj, rules)
+        if on_top and obj["kind"] == "fill" and (obj.get("custom") or {}).get("underlay") in (None, "auto"):
+            orules = dict(orules, underlay=False)
         obj = _toward_ends(obj)
         alt = None
         if obj["kind"] == "run" and obj.get("route"):

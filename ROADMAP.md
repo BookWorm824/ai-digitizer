@@ -357,6 +357,10 @@ missing. The changes, in order, one round each:
    **Built 12-14 (committed, not pushed):** the thread goes back over the last stitch or
    two (at most 2 mm) to where more of the part is round it, and ties off there.
 8. Lighter underlay for satins sewn on top of an earlier fill.
+   **Built 12-15 (committed, not pushed):** a satin or fill lying at least 80% on solid
+   stitching sewn before it gets no underlay (wide satins keep a centre run); the user's
+   own underlay choice wins. Rare on the bench, because shapes are cut out from under
+   each other; it matters for parts layered by hand.
 9. Fill direction at least 15 degrees off the satins on top; round sharp fill points.
 10. Later: centred start on flat designs, appliqué cover stitch after inner details, wider
     letter spacing when lettering is outlined, trims per 1,000 stitches in the check.

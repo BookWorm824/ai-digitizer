@@ -48,7 +48,8 @@ Last updated: 2026-12-14 night (Lauren: "Go to round 5", then "keep moving throu
       "Go to round 4"). Round 5 (pull allowance: the fabric's own amount, extra only on
       satins wider than 5 mm) built and committed, not pushed (Lauren: "Go to round 5"). Round 6
       (line-art satins at least 1.3 mm, outside lines 1.5) built and committed, not pushed. Round 7
-      (ties a stitch or two inside the part, not at a tip) built and committed, not pushed. Then, overnight
+      (ties a stitch or two inside the part, not at a tip) built and committed, not pushed. Round 8
+      (no underlay under parts sewn on top of an earlier fill) built and committed, not pushed. Then, overnight
       (Lauren 12-14 night: "keep moving through all the rounds"): rounds 6-10, each
       committed locally, not pushed.
 - [ ] gradient_sunset@3.5 now shows red for a pile-up (about 10 layers where the black
