@@ -92,7 +92,7 @@ def test_satin_top_zigzags_edge_to_edge_with_pull_compensation():
     ys = np.array([p[1] for p in pts])
     assert np.all(np.sign(ys[1:] - 1.5) != np.sign(ys[:-1] - 1.5))    # alternates sides
     reach = ys.max() - ys.min()
-    per_side = min(0.5, RULES["pull_comp_mm"] + 0.05 * 3.0)        # research rule 18
+    per_side = RULES["pull_comp_mm"]          # an everyday 3 mm column: the fabric's own amount
     assert reach == pytest.approx(3.0 + 2 * per_side, abs=0.15)
     # peak-to-peak spacing along a 2-4 mm column is the 0.40 mm satin spacing (rule 12),
     # nudged by the fabric (a T-shirt sews a little more openly)

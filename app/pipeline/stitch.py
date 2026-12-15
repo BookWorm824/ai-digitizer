@@ -343,6 +343,8 @@ def _push_short(obj: dict, rules: dict) -> dict:
 
 
 TIP_STITCH_MM = 1.2      # stitch length of the run out to a satin's tip
+WIDE_PULL_FROM_MM = 5.0    # satins wider than this get more pull allowance than the fabric's
+WIDE_PULL_PER_MM = 0.05    # ... this much per side for each mm wider
 ZIGZAG_UNDERLAY_MM = 2.0   # how far apart the points of a satin's zigzag underlay are
 JOIN_PATCH_MIN_W_MM = 2.0  # columns at least this wide get stitches holding their joins
 JOIN_PATCH_POINTS = 6      # needle points back and forth across the seam
@@ -412,11 +414,15 @@ def stitch_satin(obj: dict, rules: dict) -> list:
         edge_l, edge_r = column_rails(center, half)
     across = edge_l - edge_r
     unit = across / np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
-    # Stitches pull a column narrower, so each side is pushed out (Wilcom: 0.2-0.4 mm per
-    # side). A very narrow column gets less, or a fine outline would come out much too fat.
-    # Research rule 18: fabric base + about 5 % of the width, at most 0.5 mm per side, and
-    # scaled down on columns under 2.5 mm so fine outlines and small letters stay fine.
-    grow = min(0.5, rules["pull_comp_mm"] + 0.05 * width) * min(1.0, width / 2.5)
+    # Stitches pull a column narrower, so each side is pushed out by the fabric's amount
+    # (Wilcom's table: 0.2 mm cotton, 0.35 T-shirt, 0.4 fleece). Embroidery Legacy's own
+    # file shows exactly that: a 4 mm satin sewn 4.4 mm, 0.2 per side (6kfxsdMTurQ 6:16).
+    # "The wider the stitch, the more it pulls in" (3xpLqGkHHQM 10:36), so columns wider
+    # than usual get a little more, at most 0.5 mm per side. A column under 2.5 mm gets
+    # less, so fine outlines and small letters stay fine. (Until 12-14 every column got
+    # an extra 5 % of its width, our own guess, which made a 4 mm cotton satin 4.8 mm.)
+    extra = WIDE_PULL_PER_MM * max(0.0, width - WIDE_PULL_FROM_MM)
+    grow = min(0.5, rules["pull_comp_mm"] + extra) * min(1.0, width / 2.5)
     grow *= obj.get("comp_scale", 1.0)
     if obj.get("grow_mm") is not None:          # the user's own pull compensation, per side
         grow = float(obj["grow_mm"])

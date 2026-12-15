@@ -53,3 +53,42 @@ def test_fill_rows_are_not_lengthened_onto_earlier_stitching():
     pts = np.array([p for s in segs for p in s])
     assert pts[:, 0].min() > -0.05                    # left ends stay on the edge
     assert pts[:, 0].max() > 10.2                     # right ends are lengthened as usual
+
+
+# Pull allowance by fabric and width (Embroidery Legacy round 5, training 12-14): an everyday
+# column gets the fabric's own amount per side (EL's file: 4 mm satin sewn 4.4 mm, 6kfxsdMTurQ
+# 6:16); only columns wider than 5 mm get a little more ("the wider the stitch, the more it
+# pulls in"), never over 0.5 mm per side.
+
+import pytest
+
+from app import config
+
+
+def _sewn_width(w, rules):
+    pts = np.asarray(stitch.stitch_satin(_column(width=w), rules)[0])
+    m = (pts[:, 0] > 5) & (pts[:, 0] < 15)
+    return 2 * float(np.abs(pts[m, 1]).max())
+
+
+def test_a_4mm_satin_on_cotton_is_sewn_4_4mm():
+    assert abs(_sewn_width(4.0, config.rules_for("cotton")) - 4.4) < 0.05
+
+
+@pytest.mark.parametrize("fabric", ["cotton", "tshirt", "polo", "fleece", "denim"])
+def test_everyday_columns_get_the_fabrics_own_amount(fabric):
+    r = config.rules_for(fabric)
+    for w in (2.5, 3.0, 4.0, 5.0):
+        assert abs(_sewn_width(w, r) - (w + 2 * r["pull_comp_mm"])) < 0.05
+
+
+def test_wide_columns_get_a_little_more_but_never_over_half_a_mm_a_side():
+    r = config.rules_for("cotton")
+    assert _sewn_width(7.0, r) - 7.0 > 2 * 0.2 + 0.1        # more than the fabric's amount
+    for fabric in ("cotton", "tshirt", "fleece", "neoprene"):
+        assert _sewn_width(12.0, config.rules_for(fabric)) - 12.0 <= 1.0 + 0.05
+
+
+def test_narrow_columns_get_less():
+    r = config.rules_for("tshirt")
+    assert _sewn_width(1.5, r) - 1.5 < 2 * r["pull_comp_mm"] - 0.1

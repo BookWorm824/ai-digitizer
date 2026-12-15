@@ -346,6 +346,9 @@ missing. The changes, in order, one round each:
    passes on wide columns) instead of edge runs. Fill edge runs stay (the same channel
    uses them on sweatshirts to hold the area). New "Zigzag only" choice in a part's settings.
 5. Pull compensation without the extra width term.
+   **Built 12-14 (committed, not pushed):** satins get the fabric's own pull allowance per
+   side (a 4 mm cotton satin sews 4.4 mm, as in Embroidery Legacy's file; was 4.8). Only
+   satins wider than 5 mm get more, 0.05 mm per side for each mm wider, at most 0.5.
 6. Line-art satins at least 1.3 mm, main outlines 1.5-2 mm.
 7. Ties a stitch or two inside a shape, never at a tip.
 8. Lighter underlay for satins sewn on top of an earlier fill.
