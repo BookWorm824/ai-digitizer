@@ -4,11 +4,13 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-15 early morning (overnight rounds 6-10 done, committed, not pushed)
+Last updated: 2026-12-15 morning (Lauren: "Push it" - pushed; "there really is no difference in the before and after")
 
 ## Waiting on Lauren
-- Embroidery Legacy rounds 1-10 and the VP3 fix are committed on this PC but NOT pushed:
-  say "Push it" when you want them. The before/after pictures are in `sew-out test/`.
+- Embroidery Legacy rounds 1-10 and the VP3 fix are pushed (12-15): run `start.bat` to
+  update. They are sewing fixes (ties, underlay, pull, satin widths, appliqué order) that
+  show in a sew-out more than on screen; a test sew-out of the Tennessee logo at hat size
+  and a left-chest design would tell whether they help.
 - Appliqué edges and touching pieces are pushed (12-12): run `start.bat` to update, then
   click a filled part > Fabric piece > Edge (Satin border / Open zigzag / Blanket stitch),
   and try two fabric pieces side by side (the first one tucks under the second).
@@ -32,6 +34,11 @@ Last updated: 2026-12-15 early morning (overnight rounds 6-10 done, committed, n
   window itself wasn't tested with a real drag) and do View > Make Actual size exact once.
 
 ## To do
+- [ ] **12-15 - Lauren: "there really is no difference in the before and after"** (the round 6
+      picture of the Tennessee logo at hat size). True on screen: rounds 1-10 change
+      sewing details by tenths of a mm (outer outline about 1.3 -> 1.5 mm), not the look.
+      Next work should change what a customer sees: how detailed art (building, windows,
+      trees, small text) is simplified for hat and left-chest sizes. Waiting on her choice.
 - [ ] **In progress 12-12 - big training round** (Lauren: "https://www.youtube.com/@EmbroideryLegacy
       do not rush through this - this is crtical for you to actually watch the video and
       learn - implement into the digitizer ... there channnel is all about digitizing -
