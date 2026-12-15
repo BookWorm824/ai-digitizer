@@ -374,6 +374,25 @@ missing. The changes, in order, one round each:
     Not done: the centred start (it changes the order of every design; needs its own
     round) and outlined-letter spacing (added words have no outline option yet).
 
+## The look at small sizes (12-15, Lauren: "Yes, the look next")
+
+Rounds 1-10 changed sewing details a customer can't see on screen. From here each round
+must change what the finished design looks like, shown in a before/after picture.
+
+11. Serif wordmarks at hat size keep their look. **Built 12-15 (committed, not pushed):**
+    traced serif words are recognised by the little feet on their stems (the old check was
+    fooled by E's and S's, so a serif TENNESSEE was retyped as plain block letters); from
+    5 to 8 mm cap height serif letters get flared stem ends, an E's serifs on the left and
+    beaks on arm ends, all inside each stroke's own satin (training "Small size
+    declutter" rules 7-9); retyped serif letters may be up to 1.4x wide so they fill the
+    traced letters instead of standing apart; satin lines of a drawing keep 0.8 mm clear
+    (1.0 mm on caps) or the shorter becomes a running line. Tried and dropped: leaving
+    out lines whose centres are under 1.5 mm apart (it took the tower's own uprights out
+    of the faithful drawing and didn't clear the bold one).
+12. Next candidates: the detailed original drawing at hat size (walls break into pieces),
+    the bold sticker border sewn into the letters at hat size, the lumpy dot in the
+    divider line, small serif text (MICROBIOLOGY) under 5 mm.
+
 ## Order of work
 
 Step 1 comes first, because every adjusting tool needs the program layout and fast changes.

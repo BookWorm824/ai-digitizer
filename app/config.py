@@ -36,6 +36,10 @@ RULES: dict = {
     # is 1.32 mm (median of 66, tools/study.py); Embroidery Legacy finds 1 mm "a little bit
     # too thin" and makes it 1.4 (xKr_22sUiPY 19:16), 1.5 for production caps (8uG7nanQapU 37:04)
     "satin_net_min_mm": 1.3,
+    # clear fabric kept between two satin lines of a drawing (edge to edge); closer, the
+    # shorter one becomes a running line (training "Small size declutter" rule 1: at least
+    # 0.8 mm on flat goods, 1.0 mm on caps; Campbell Takeup Ep. 249, Fourthwall 1.3 mm)
+    "line_gap_mm": 0.8,
     "text_narrow_satin_mm": 4.0,  # from here to 6 mm letters are a narrow (1.0-1.2 mm) satin
     "min_text_mm": 6.0,           # smallest cap height that reads cleanly in satin (Hatch, Melco)
     "auto_drop_text_mm": 2.0,     # text under this can't be read in thread: left out unless kept

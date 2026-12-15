@@ -25,7 +25,12 @@ Styles
   block   even strokes about 14 % of the cap height
   bold    heavier strokes, about 20 %
   varsity bold with flat slab serifs on stem ends (only at 8 mm and up: serifs fill in on
-          smaller letters, research rule 5)
+          smaller letters, research rule 5). From 5 to 8 mm the serifs are flares instead:
+          a stem's satin widens toward its free end on the baseline or cap line (about a
+          2 mm block on 6-7 mm letters) and arm ends grow a small beak into the letter, all
+          inside the stroke's own column and stitch direction ("an in-column serif font
+          ... make it work at a small size", training "Small size declutter" rules 7-9:
+          a wordmark keeps its character instead of turning into plain block letters)
 """
 
 from __future__ import annotations
@@ -68,6 +73,13 @@ SPLIT_SATIN_MAX = 1.7        # split satin serves strokes up to about 12 mm (1.7
 LIGHT_MM = 0.85              # lettering traced thinner than this is retyped as a fine line
 LETTER_MAX_RATIO = 0.3       # traced "letters" heavier than this x their height aren't text
 SERIF_MIN_MM = 8.0
+FLARE_MIN_MM = 5.0           # serif lettering from here up to SERIF_MIN_MM gets flared ends
+FLARE_EXTRA_H = 0.07         # a stem end widens this x the cap height on each side...
+CORNER_SERIF = 1.3           # a stem end at a corner (an E's) sticks out this x as far, on its open side
+FLARE_LEN_H = 0.16           # ... over this x the cap height (bracketed: most at the very end)
+BEAK_EXTRA_H = 0.09          # an arm's free end grows this x the cap height into the letter
+BEAK_LEN_H = 0.12            # ... over this x the cap height
+SERIF_WIDEST = 1.4           # serif letters retyped over traced ones may be this much wider
 
 # ---------------------------------------------------------------------------------- the font
 # M x y = start a stroke, L x y = straight line, A cx cy rx ry a0 a1 = elliptical arc from
@@ -298,11 +310,50 @@ def _repair(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return resample(a, la), resample(b, lb)
 
 
-def column(pts, width: float, start_cut=None, end_cut=None) -> dict | None:
+def column(pts, width: float, start_cut=None, end_cut=None, flares=None) -> dict | None:
     """A satin column along a centre line, `width` mm wide. Each cut is None (square end),
     ("ext", mm) (square end that far past the point) or ("line", point, direction) (the end
-    is cut along that line, after extending the stroke enough to reach it).
+    is cut along that line, after extending the stroke enough to reach it). `flares` (one
+    per end, or None) widen the column toward that end: see _flare.
     Returns {"center", "half", "left", "right", "outline"} or None if too short."""
+    col = _column(pts, width, start_cut, end_cut)
+    if col and flares and any(flares):
+        col = _flare(col, flares)
+    return col
+
+
+def _flare(col: dict, flares) -> dict | None:
+    """Widen a column toward its ends: each flare is {"extra": mm, "length": mm, "toward":
+    None or (dx, dy)}. With no "toward" both rails move out by up to `extra` (a stem's
+    serif); otherwise only the rail on that side moves, by up to `extra` (an arm's beak).
+    The widening grows as the square of the nearness to the end, so the serif is bracketed
+    into the stem, not stepped."""
+    left, right = col["left"].copy(), col["right"].copy()
+    center = (left + right) / 2.0
+    seg = np.linalg.norm(np.diff(center, axis=0), axis=1)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    across = left - right
+    norm = np.linalg.norm(across, axis=1, keepdims=True)
+    u = across / np.where(norm < 1e-9, 1.0, norm)
+    for e, f in enumerate(flares):
+        if not f:
+            continue
+        t = cum if e == 0 else cum[-1] - cum
+        L = max(float(f["length"]), 1e-6)
+        add = float(f["extra"]) * np.clip(1.0 - t / L, 0.0, 1.0) ** 2
+        tw = f.get("toward")
+        if tw is None:
+            left += u * add[:, None]
+            right -= u * add[:, None]
+        else:
+            side = u @ np.asarray(tw, float)
+            on_left = (side >= 0)[:, None]
+            left += np.where(on_left, u * add[:, None], 0.0)
+            right -= np.where(on_left, 0.0, u * add[:, None])
+    return _finish(left, right)
+
+
+def _column(pts, width: float, start_cut=None, end_cut=None) -> dict | None:
     pts = np.asarray(pts, float)
     closed = len(pts) > 3 and np.linalg.norm(pts[0] - pts[-1]) < 1e-6
     c = _resample(pts)
@@ -485,6 +536,60 @@ def _serifs(strokes, kinds, wu):
     return out
 
 
+def _flares(strokes, kinds, wu, pl) -> list:
+    """Flared serifs for small serif lettering, one pair (start, end) per stroke: free ends
+    of upright stems on the baseline or cap line widen both ways; free ends of level arms
+    lying on the baseline or cap line grow a beak toward the inside of the letter (down
+    from the cap line, up from the baseline), as a serif E, F, L, T and Z have."""
+    out = [[None, None] for _ in strokes]
+    stem = {"extra": FLARE_EXTRA_H * pl.H, "length": FLARE_LEN_H * pl.H, "toward": None}
+    for si, s in enumerate(strokes):
+        if s["dot"] or s.get("serif") or math.dist(s["pts"][0], s["pts"][-1]) < 1e-6:
+            continue
+        for end in (0, 1):
+            p = s["pts"][0] if end == 0 else s["pts"][-1]
+            d = _out_dir(s["pts"], end)
+            kind = kinds[si][end]
+            if kind[0] == "guide" and kind[1] in (0.0, 1.0):
+                if abs(d[1]) < 0.97:
+                    continue
+                if not _touches(strokes, si, end, wu):
+                    out[si][end] = dict(stem)
+                    continue
+                # a stem end at a corner (the stem of an E or N meeting an arm or the
+                # diagonal): the serif sticks out on the side away from what it meets
+                side = _open_side(strokes, si, p, wu)
+                if side:
+                    out[si][end] = {"extra": CORNER_SERIF * stem["extra"],
+                                    "length": stem["length"], "toward": (side, 0.0)}
+            elif kind[0] == "free" and abs(d[0]) >= 0.97:
+                level = next((g for g in (0.0, 1.0) if abs(p[1] - g) < 1e-3), None)
+                if level is None or _touches(strokes, si, end, wu):
+                    continue
+                # (mm y grows downward: into the letter is +y from the cap line)
+                out[si][end] = {"extra": BEAK_EXTRA_H * pl.H, "length": BEAK_LEN_H * pl.H,
+                                "toward": (0.0, 1.0 if level == 1.0 else -1.0)}
+    return out
+
+
+def _open_side(strokes, si, p, wu) -> float:
+    """-1 or +1 when every stroke meeting stroke si at point p leaves toward the other side
+    (right or left); 0 when they leave both ways or straight on."""
+    signs = set()
+    for sj, other in enumerate(strokes):
+        if sj == si or other["dot"] or other.get("serif"):
+            continue
+        op = other["pts"]
+        if LineString(op).distance(Point(p)) >= wu * 0.55:
+            continue
+        far = max(op, key=lambda q: math.dist(q, p))
+        dx = far[0] - p[0]
+        if abs(dx) < 0.05:
+            return 0.0
+        signs.add(1.0 if dx > 0 else -1.0)
+    return -signs.pop() if len(signs) == 1 else 0.0
+
+
 _PLAN_CACHE: dict = {}
 
 
@@ -598,6 +703,10 @@ def letter_strokes(pl: Placement, style: str = "block", sew: bool = False) -> li
             strokes.append(s)
             kinds.append([("free",), ("free",)])
             deps.append(set())
+    flares = [[None, None] for _ in strokes]
+    if (STYLES.get(style, {}).get("serifs") and FLARE_MIN_MM <= pl.H < SERIF_MIN_MM
+            and pl.ch.isalpha() and not pl.run):
+        flares = _flares(strokes, kinds, wu, pl)
 
     # order: a stroke that tucks under another is sewn before it; within that, the order,
     # the direction and the way each stroke is sewn are planned so the thread never has to
@@ -626,6 +735,9 @@ def letter_strokes(pl: Placement, style: str = "block", sew: bool = False) -> li
                         "dot": True, "push": (True, True)})
             continue
         mm = [pl.xy(x, y) for x, y in pts]
+        fl = list(flares[i])
+        if rev:
+            fl = fl[::-1]
         cuts = []
         # (an end on the baseline or cap line, or one that stops in the open, is a free
         # end that the satin pushes past: sewn a little short; a tucked or mitred end joins)
@@ -666,7 +778,8 @@ def letter_strokes(pl: Placement, style: str = "block", sew: bool = False) -> li
         joins = tuple(pl.w / 2 + c[1] if (k[0] == "tuck" and c and c[0] == "ext") else None
                       for k, c in zip(ks, cuts))
         out.append({"pts": mm, "cut0": cuts[0], "cut1": cuts[1], "dot": False, "ret": ret,
-                    "push": (free[0], free[1]), "joins": joins})
+                    "push": (free[0], free[1]), "joins": joins,
+                    "flares": tuple(fl) if any(fl) else None})
     return out
 
 
@@ -824,7 +937,7 @@ def outline_of(pl: Placement, style: str = "block") -> Polygon:
         probe.heavy = getattr(pl, "heavy", False)
         parts = []
         for st in letter_strokes(probe, style):
-            col = column(st["pts"], probe.w, st["cut0"], st["cut1"])
+            col = column(st["pts"], probe.w, st["cut0"], st["cut1"], st.get("flares"))
             if col:
                 parts.append(col["outline"])
         base = unary_union(parts) if parts else Polygon()
@@ -869,7 +982,7 @@ def objects(pls: list[Placement], color: int, rules: dict, style: str = "block",
         cols = []
         for si, st in enumerate(strokes):
             seq = (group, li, si)
-            col = column(st["pts"], pl.w, st["cut0"], st["cut1"])
+            col = column(st["pts"], pl.w, st["cut0"], st["cut1"], st.get("flares"))
             if not col:
                 continue
             if wide:
@@ -1164,6 +1277,7 @@ def place_on_glyphs(text: str, glyphs: list, style: str = "block",
     bys = [g.bounds[3] + GLYPHS[ch]["y0"] * s for ch, g in zip(chars, glyphs)]
     by = float(np.median(bys))
     light = w0 < LIGHT_MM
+    serifs = bool(STYLES.get(style, {}).get("serifs"))
     pls, it = [], iter(glyphs)
     for ch in text:
         if ch not in GLYPHS or ch.isspace():
@@ -1181,9 +1295,17 @@ def place_on_glyphs(text: str, glyphs: list, style: str = "block",
         g = next(it)
         gw = GLYPHS[ch]["width"]
         target = g.bounds[2] - g.bounds[0]
+        widest = 1.15                                  # keep letters recognisable
+        if serifs:
+            # serif capitals are drawn wide and set close: stretched less, the retyped word
+            # turns into spaced-out narrow letters (T E N N E S S E E). The flares take
+            # part of the traced width themselves.
+            widest = SERIF_WIDEST
+            if FLARE_MIN_MM <= H < SERIF_MIN_MM:
+                target -= FLARE_EXTRA_H * H
         k = 1.0
         if gw > 0.05:
-            k = float(np.clip((target - w) / (gw * s), 0.75, 1.15))   # keep letters recognisable
+            k = float(np.clip((target - w) / (gw * s), 0.75, widest))
         pl = Placement(ch, 0.0, by, H, w, k, light)
         cx = (g.bounds[0] + g.bounds[2]) / 2
         pl.bx = cx - pl.outer_width() / 2
@@ -1191,25 +1313,60 @@ def place_on_glyphs(text: str, glyphs: list, style: str = "block",
     return pls
 
 
+SERIF_STEM_RATIO = 0.35     # a run of ink across a letter narrower than this x its height is a stem
+SERIF_FOOT_MAX = 3.2        # a serif widens the stem's foot to at most this many stem widths...
+SERIF_SIDE_MIN = 0.15       # ... sticking out at least this many stem widths on both sides
+SERIF_SHARE = 0.5           # serif lettering: at least this share of its stem ends have serifs
+
+
+def _runs(g, y: float, x0: float, x1: float) -> list:
+    """The pieces of ink a level line at height y cuts through a letter: [(left, right)]."""
+    cut = g.intersection(LineString([(x0 - 1, y), (x1 + 1, y)]))
+    parts = [c for c in getattr(cut, "geoms", [cut]) if c.geom_type == "LineString" and c.length > 0]
+    return sorted((min(c.coords[0][0], c.coords[-1][0]), max(c.coords[0][0], c.coords[-1][0]))
+                  for c in parts)
+
+
+def _stem_ends(g) -> tuple[int, int]:
+    """(stem ends with a serif, stem ends looked at) for one traced letter. A stem is a narrow
+    run of ink a quarter of the way in from the top or bottom; its end is the run at 6 % in
+    that covers its middle. A serif sticks out past the stem on BOTH sides and stays a local
+    widening (a few stem widths), so the full-width arm of an E or the bowl of an O never
+    counts, and neither does a slanted leg (its foot shifts to one side)."""
+    minx, miny, maxx, maxy = g.bounds
+    h = maxy - miny
+    if h <= 0:
+        return 0, 0
+    with_serif = looked = 0
+    for inner, outer in ((miny + 0.25 * h, miny + 0.06 * h), (maxy - 0.25 * h, maxy - 0.06 * h)):
+        ends = _runs(g, outer, minx, maxx)
+        for a, b in _runs(g, inner, minx, maxx):
+            w = b - a
+            if w <= 0 or w > SERIF_STEM_RATIO * h:
+                continue
+            mid = (a + b) / 2.0
+            foot = next(((c, d) for c, d in ends if c <= mid <= d), None)
+            if foot is None:
+                continue
+            c, d = foot
+            if d - c > SERIF_FOOT_MAX * w:
+                continue
+            looked += 1
+            if min(a - c, d - b) >= SERIF_SIDE_MIN * w:
+                with_serif += 1
+    return with_serif, looked
+
+
 def has_serifs(glyphs: list) -> bool:
-    """Do traced letters have serifs? Serif letters are wider at their feet and tops than
-    through the middle of their stems (an I, N or T with little feet)."""
-    ratios = []
+    """Do traced letters have serifs? Their stems end in little feet that stick out on both
+    sides (an I, N, T or M with serifs). Counted over the stem ends of the whole row, so the
+    letters without stems (O, S) and the arms of an E don't decide it."""
+    yes = seen = 0
     for g in glyphs:
-        minx, miny, maxx, maxy = g.bounds
-        h = maxy - miny
-        if h <= 0:
-            continue
-
-        def across(y):
-            cut = g.intersection(LineString([(minx - 1, y), (maxx + 1, y)]))
-            return cut.length
-
-        mid = across(miny + 0.5 * h)
-        ends = max(across(miny + 0.06 * h), across(maxy - 0.06 * h))
-        if mid > 1e-6:
-            ratios.append(ends / mid)
-    return bool(ratios) and float(np.median(ratios)) >= 1.5
+        a, b = _stem_ends(g)
+        yes += a
+        seen += b
+    return seen >= 2 and yes >= SERIF_SHARE * seen
 
 
 def unify(rows: list[list[Placement]]) -> None:

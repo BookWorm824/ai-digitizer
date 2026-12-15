@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-15 morning (Lauren: "Push it" - pushed; "there really is no difference in the before and after")
+Last updated: 2026-12-15 1245 (Lauren: "Yes, the look next" - round 11 built, not pushed)
 
 ## Waiting on Lauren
 - Embroidery Legacy rounds 1-10 and the VP3 fix are pushed (12-15): run `start.bat` to
@@ -38,7 +38,15 @@ Last updated: 2026-12-15 morning (Lauren: "Push it" - pushed; "there really is n
       picture of the Tennessee logo at hat size). True on screen: rounds 1-10 change
       sewing details by tenths of a mm (outer outline about 1.3 -> 1.5 mm), not the look.
       Next work should change what a customer sees: how detailed art (building, windows,
-      trees, small text) is simplified for hat and left-chest sizes. Waiting on her choice.
+      trees, small text) is simplified for hat and left-chest sizes.
+      **In progress 12-15 - round 11, the look at small sizes** (Lauren: "Yes, the look
+      next"). Seen on the bench at 2.25 in: every Tennessee version's serif TENNESSEE is
+      retyped in the plain block font; the drawn building's inner lines crowd into a dark
+      tangle. Training first (saved transcripts + articles), then the fixes.
+      Round 11 built and committed, not pushed (12-15 1245): serif words keep serif
+      letters at hat size (flared feet, E serifs, wide letters set close), satin lines of
+      a drawing keep 1 mm clear on caps. Left: the detailed original drawing's walls
+      break up at hat size; the bold sticker border meets TENNESSEE; lumpy divider dot.
 - [ ] **In progress 12-12 - big training round** (Lauren: "https://www.youtube.com/@EmbroideryLegacy
       do not rush through this - this is crtical for you to actually watch the video and
       learn - implement into the digitizer ... there channnel is all about digitizing -

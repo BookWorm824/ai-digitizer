@@ -9,7 +9,8 @@
     "underlay_level": "medium",
     "cap_mode": true,
     "letter_min_mm": 6.4,
-    "letter_gap_min_mm": 0.8
+    "letter_gap_min_mm": 0.8,
+    "line_gap_mm": 1.0
   },
   "stabilizer": "Cap tearaway",
   "max_height_mm": 57.0,

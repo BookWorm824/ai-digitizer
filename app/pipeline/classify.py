@@ -890,6 +890,10 @@ def sew_on_top(shapes: dict, layers: list, order: list[int]) -> dict:
     return out
 
 
+CLEAR_MM = 0.8        # satin lines closer than this (edge to edge) sew as one blob (rules
+                      # "line_gap_mm": 0.8 flat, 1.0 caps; 0.5 closed up on caps)
+
+
 def _line_width(seg: np.ndarray, piece) -> float:
     """How wide a line of a web was drawn: the typical length of the cut straight across it
     through the drawn shape, measured away from its ends (junctions are fatter). Measuring
@@ -924,7 +928,8 @@ def _line_width(seg: np.ndarray, piece) -> float:
 
 
 def _web_weights(route: list, piece, least: float, bold: float,
-                 axis: float | None = None, drawn: float | None = None, detail_runs: bool = True) -> list | None:
+                 axis: float | None = None, drawn: float | None = None, detail_runs: bool = True,
+                 clear: float = CLEAR_MM) -> list | None:
     """Line weights for a web of outlines, or None if it is thin line work (running stitch).
     A web has one weight, its typical drawn width, so every wall is the same thickness (a
     line here and there measuring a little over or under must not come out bold beside
@@ -945,7 +950,7 @@ def _web_weights(route: list, piece, least: float, bold: float,
             # detail never satin)
             out = [0.0 if LineString(seg).length < DETAIL_LEN_MM else v
                    for seg, v in zip(route, out)]
-        return _uncrowd(route, _outer_heavier(route, piece, out, widths))
+        return _uncrowd(route, _outer_heavier(route, piece, out, widths), clear)
     twins = _twins(route, axis)
     for k, t in twins.items():                      # the two sides measure alike
         widths[k] = widths[t] = max(widths[k], widths[t])
@@ -966,7 +971,7 @@ def _web_weights(route: list, piece, least: float, bold: float,
             out.append(weight)
         else:
             out.append(float(max(weight, 1.5 * typical)))
-    out = _uncrowd(route, _outer_heavier(route, piece, out, widths))
+    out = _uncrowd(route, _outer_heavier(route, piece, out, widths), clear)
     for k, t in twins.items():                      # ... and are sewn alike
         if out[k] != out[t]:
             out[k] = out[t] = 0.0 if min(out[k], out[t]) == 0.0 else max(out[k], out[t])
@@ -1024,7 +1029,6 @@ def _twins(route: list, axis: float | None) -> dict:
     return out
 
 
-CLEAR_MM = 0.5        # satin lines closer than this (edge to edge) sew as one blob
 # The lines round the outside of a drawing are its main outline: sewn at least this wide
 # (Embroidery Legacy thickens "the border around the outside", xKr_22sUiPY 19:37; 1.5 mm in
 # production, 8uG7nanQapU 37:04; 2 mm cartoon ink lines, GrBqFr0Rh7s 1:02:33; production
@@ -1033,7 +1037,7 @@ OUTER_LINE_MM = 1.5
 FINE_WEB_SHARE = 0.3  # more of a web than this unfit for satin: sew it all as lines
 
 
-def _uncrowd(route: list, weights: list) -> list:
+def _uncrowd(route: list, weights: list, clear: float = CLEAR_MM) -> list:
     """Lines too close together to sew as separate satin lines (the rings of a doorway arch,
     a small window's frame) are demoted to running stitch, shortest first, so the long main
     lines stay bold and the crowded detail inside them stays readable instead of closing
@@ -1055,8 +1059,8 @@ def _uncrowd(route: list, weights: list) -> list:
             continue
         # the middle of the line (its ends meet other lines at the junctions)
         mid = substring(ln, min(w, 0.25 * ln.length), ln.length - min(w, 0.25 * ln.length))
-        near = [(o, ow) for o, ow in kept if o.distance(mid) < ow / 2.0 + w / 2.0 + CLEAR_MM]
-        if near and _alongside(mid, near, w) > 0.5:
+        near = [(o, ow) for o, ow in kept if o.distance(mid) < ow / 2.0 + w / 2.0 + clear]
+        if near and _alongside(mid, near, w, clear) > 0.5:
             weight[key] = 0.0
         else:
             kept.append((ln, w))
@@ -1069,7 +1073,7 @@ def _tangent(line: LineString, at: float) -> float:
     return math.atan2(b.y - a.y, b.x - a.x)
 
 
-def _alongside(mid: LineString, near: list, w: float) -> float:
+def _alongside(mid: LineString, near: list, w: float, clear: float = CLEAR_MM) -> float:
     """How much of a line runs alongside other lines, too close for both to be satin:
     the share of points along it with another line within reach AND running the same way
     (within 30 degrees). Two lines that meet at an angle (a roof's slope and its gable)
@@ -1081,7 +1085,7 @@ def _alongside(mid: LineString, near: list, w: float) -> float:
         pt = mid.interpolate(s)
         t = _tangent(mid, s)
         for o, ow in near:
-            if o.distance(pt) >= ow / 2.0 + w / 2.0 + CLEAR_MM:
+            if o.distance(pt) >= ow / 2.0 + w / 2.0 + clear:
                 continue
             u = _tangent(o, o.project(pt))
             diff = abs((t - u + math.pi / 2) % math.pi - math.pi / 2)
@@ -1640,7 +1644,8 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
                 weights = _web_weights(route, piece, rules.get("satin_net_min_mm", 1.3),
                                        bold_from, net.get("axis"),
                                        rules.get("drawn_line_mm"),
-                                       detail_runs=design_mm <= DETAIL_RUNS_MAX_MM)
+                                       detail_runs=design_mm <= DETAIL_RUNS_MAX_MM,
+                                       clear=rules.get("line_gap_mm", CLEAR_MM))
                 if weights:
                     o["satin_w"] = weights
             objects.append(o)
@@ -1861,7 +1866,7 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
                 want = mode == "fill" and stroke < BIG_RETYPE_STROKE_MM
             if not want:
                 continue
-            if h >= lettering.SERIF_MIN_MM and lettering.has_serifs(info["glyphs"]):
+            if h >= lettering.FLARE_MIN_MM and lettering.has_serifs(info["glyphs"]):
                 style = "varsity"          # the closest embroidery style to serif lettering
             fit = lettering.fit_row(info["glyphs"], text, style, rules["satin_max_mm"],
                                     parts=h < RETYPE_AUTO_MM)
