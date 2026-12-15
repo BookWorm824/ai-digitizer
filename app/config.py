@@ -78,7 +78,15 @@ RULES: dict = {
     "underlay": True,             # master switch for underlay
     "underlay_level": "medium",   # none | light | medium | medium-heavy | heavy (see rules_for)
     "underlay_edge_run": True,    # a run just inside the edge of every fill
-    "underlay_spacing_mm": 2.5,   # row spacing of the fill underlay (0 = no fill underlay)
+    "underlay_spacing_mm": 3.0,   # row spacing of the fill underlay (0 = no fill underlay)
+    # On knits, fill underlay laid exactly across the top rows sinks into the knit's lines;
+    # it is turned this far off square instead (Embroidery Legacy nLnYwLh9e44 13:40, "offsets
+    # itself a little bit"; the 15 degrees is our figure). Knit fabric presets set it.
+    "underlay_turn_deg": 0.0,
+    # Satin underlay may run round the column's edges. Not on knits (the stretch lets those
+    # runs show outside the satin, 2P68985-Zak 45:05) or soft caps (the curve pushes them
+    # out, b01 V9 49:03): there a zigzag across the column does the job.
+    "satin_edge_underlay": True,
     "underlay_inset_mm": 0.5,     # edge-run inset (sources: 0.2-0.6)
     "underlay_min_width_mm": 3.0,  # shapes narrower than this get no fill underlay
     "satin_center_run_mm": 1.5,   # satin at least this wide gets a centre run (narrower: none)
@@ -160,12 +168,15 @@ def machines() -> list:
 
 
 # How much fill underlay each level means: (edge run?, fill-underlay row spacing in mm).
+# Rows at least 3 mm apart: Embroidery Legacy's digitizers use 3-5 mm and call 2-2.5 mm "a
+# waste of stitches" that adds count without holding any better (nf-5dk6JKTY 6:20-7:07,
+# 12:08; rule sheet 38). Campbell: perpendicular, 3-4 mm.
 UNDERLAY_LEVELS = {
     "none": (False, 0.0),
     "light": (True, 0.0),            # edge run only: stable fabrics like denim
-    "medium": (True, 3.5),           # deep-dive rule 35 (Campbell): perpendicular, 3-4 mm
-    "medium-heavy": (True, 3.0),
-    "heavy": (True, 2.5),            # stretchy knits and deep pile
+    "medium": (True, 4.0),
+    "medium-heavy": (True, 3.5),
+    "heavy": (True, 3.0),            # stretchy knits and deep pile
 }
 
 # The "softer <-> denser" slider: how much further apart or closer the stitch rows sit.

@@ -343,6 +343,7 @@ def _push_short(obj: dict, rules: dict) -> dict:
 
 
 TIP_STITCH_MM = 1.2      # stitch length of the run out to a satin's tip
+ZIGZAG_UNDERLAY_MM = 2.0   # how far apart the points of a satin's zigzag underlay are
 JOIN_PATCH_MIN_W_MM = 2.0  # columns at least this wide get stitches holding their joins
 JOIN_PATCH_POINTS = 6      # needle points back and forth across the seam
 JOIN_PATCH_REACH_MM = 0.8  # how far each side of the seam they reach (less on narrow strokes)
@@ -494,6 +495,8 @@ def stitch_satin(obj: dict, rules: dict) -> list:
             kind = "edge"
         else:
             kind = "edge_zigzag"
+        if kind in ("edge", "edge_zigzag") and not rules.get("satin_edge_underlay", True):
+            kind = "zigzag"
     elif kind == "center" and width < rules["satin_center_run_mm"]:
         kind = "none"
     pts: list = []
@@ -502,13 +505,21 @@ def stitch_satin(obj: dict, rules: dict) -> list:
     if kind in ("edge", "edge_zigzag"):
         pts += run_along(in_left, True) + run_along(in_right, False)
         if kind == "edge_zigzag":
-            pts += zigzag(in_left, in_right, 2.0, True)
+            pts += zigzag(in_left, in_right, ZIGZAG_UNDERLAY_MM, True)
         else:
             top_forward = True                       # edge runs end back where they began
         top_forward = kind != "edge_zigzag"
     elif kind == "center":
         pts += run_along(mid, True)
         top_forward = False
+    elif kind == "zigzag":
+        # a loose zigzag across the column, inside its edges ("parallel" underlay); wide
+        # columns get a second pass back, crossing the first
+        pts += zigzag(in_left, in_right, ZIGZAG_UNDERLAY_MM, True)
+        top_forward = False
+        if width >= rules["satin_zigzag_mm"]:
+            pts += zigzag(in_right, in_left, ZIGZAG_UNDERLAY_MM, False)
+            top_forward = True
     # Lettering plans where each stroke must end ("finish": at its "far" end, or back at
     # its "start") so the thread can go straight on to the next stroke. One more underlay
     # pass along the centre puts the needle at the right end for the top stitching.
@@ -1155,6 +1166,16 @@ def _per_part(fn, obj: dict, *args) -> list | None:
     return out
 
 
+def underlay_angle(angle_deg: float, turn: float = 0.0) -> float:
+    """Row angle of a fill's underlay: across the top rows, turned `turn` degrees off square
+    (knits) toward whichever side lies further from the garment's up-and-down knit lines."""
+    base = angle_deg + 90.0
+    if not turn:
+        return base
+    off_upright = lambda a: abs(a % 180.0 - 90.0)      # 0 = rows run straight up and down
+    return max((base + turn, base - turn), key=off_upright)
+
+
 def stitch_fill(obj: dict, rules: dict, angle_deg: float) -> list:
     parts = _per_part(stitch_fill, obj, rules, angle_deg)
     if parts is not None:
@@ -1189,19 +1210,21 @@ def stitch_fill(obj: dict, rules: dict, angle_deg: float) -> list:
                 runs[0] = r0[i:] + r0[:i] + [r0[i]]
             _append(segments, runs, cover, router)
         if rules.get("underlay_spacing_mm"):
+            turn = float(rules.get("underlay_turn_deg", 0.0))
             for part in wide_enough:
                 start = segments[-1][-1] if segments else entry
                 under = None
                 if frame is not None:
                     # across the bent rows, as the straight underlay lies across straight ones
                     try:
-                        under = fill_segments(part, 0.0 if across else 90.0,
+                        under = fill_segments(part, (0.0 if across else 90.0) + turn,
                                               rules["underlay_spacing_mm"],
                                               rules["fill_stitch_mm"], start, frame=frame)
                     except Exception:   # noqa: BLE001 - fall back to straight underlay
                         under = None
                 if under is None:
-                    under = fill_segments(part, angle_deg + 90.0, rules["underlay_spacing_mm"],
+                    under = fill_segments(part, underlay_angle(angle_deg, turn),
+                                          rules["underlay_spacing_mm"],
                                           rules["fill_stitch_mm"], start)
                 _append(segments, under, cover, router)
     start = segments[-1][-1] if segments else entry
@@ -1500,7 +1523,7 @@ def own_settings(obj: dict, rules: dict) -> tuple[dict, dict]:
             o["spacing_mm"] = c["spacing"]
         if c.get("pull") is not None:
             o["grow_mm"] = c["pull"]
-        if c.get("underlay") in ("none", "center", "edge", "edge_zigzag"):
+        if c.get("underlay") in ("none", "center", "edge", "edge_zigzag", "zigzag"):
             o["underlay"] = c["underlay"]
         if c.get("split") is not None:
             r["satin_max_mm"] = c["split"]

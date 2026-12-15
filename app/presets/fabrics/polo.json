@@ -9,7 +9,9 @@
     "underlay_level": "medium",
     "baste_gap_mm": 1.0,
     "under_border_share": 0.65,
-    "letter_min_add_mm": 1.0
+    "letter_min_add_mm": 1.0,
+    "underlay_turn_deg": 15.0,
+    "satin_edge_underlay": false
   },
   "stabilizer": "No-show mesh cutaway"
 }

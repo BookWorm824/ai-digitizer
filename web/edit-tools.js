@@ -15,7 +15,7 @@ Object.assign(EDIT_LABELS, {
 
 
 const SNAP_PX = 10;         // the pen joins a line end (or closes the shape) this close
-const UNDERLAYS = { satin: ['auto', 'none', 'center', 'edge', 'edge_zigzag'], fill: ['auto', 'none', 'edge', 'fill'] };
+const UNDERLAYS = { satin: ['auto', 'none', 'center', 'edge', 'edge_zigzag', 'zigzag'], fill: ['auto', 'none', 'edge', 'fill'] };
 
 // ───────────────────────── saved styles ─────────────────────────
 // A style is a named set of some of the numbers (training 12-10: numbers a style leaves out
@@ -23,7 +23,7 @@ const UNDERLAYS = { satin: ['auto', 'none', 'center', 'edge', 'edge_zigzag'], fi
 const STARTER_STYLES = [
   { name: 'Lighter fill for T-shirts', kind: 'fill', values: { spacing: 0.5 }, starter: true },
   { name: 'Thick fill for towels', kind: 'fill', values: { spacing: 0.4, underlay: 'fill' }, starter: true },
-  { name: 'Satin for caps', kind: 'satin', values: { pull: 0.4, underlay: 'edge_zigzag' }, starter: true },
+  { name: 'Satin for caps', kind: 'satin', values: { pull: 0.4, underlay: 'zigzag' }, starter: true },
   { name: 'Satin for small letters', kind: 'satin', values: { spacing: 0.45, underlay: 'center' }, starter: true },
 ];
 

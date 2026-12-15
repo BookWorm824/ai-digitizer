@@ -10,7 +10,8 @@
     "underlay_level": "medium-heavy",
     "cap_mode": true,
     "letter_min_mm": 6.4,
-    "letter_gap_min_mm": 0.8
+    "letter_gap_min_mm": 0.8,
+    "satin_edge_underlay": false
   },
   "stabilizer": "Cutaway, or two layers of tearaway",
   "max_height_mm": 57.0,

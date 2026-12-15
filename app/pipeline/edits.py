@@ -38,7 +38,7 @@
 
 "Show more" (roadmap Step 3):
   {"type": "settings", "at": [u, v], "spacing": mm, "underlay": "auto|none|center|edge|
-                       edge_zigzag|fill", "pull": mm, "split": mm}
+                       edge_zigzag|zigzag|fill", "pull": mm, "split": mm}
                                                     a part's own density (row spacing),
                                                     underlay, pull compensation (per side)
                                                     and split-satin length; a value left
@@ -101,7 +101,7 @@ FILL_MIN_WIDTH_MM = 1.5     # narrower than this a fill can't lay rows; it sews 
 SPACING_MM = (0.30, 0.80)
 PULL_MM = (0.0, 1.0)
 SPLIT_MM = (5.0, 10.0)
-UNDERLAYS = ("auto", "none", "center", "edge", "edge_zigzag", "fill")
+UNDERLAYS = ("auto", "none", "center", "edge", "edge_zigzag", "zigzag", "fill")
 SLIVER_MM = 1.0             # knife pieces thinner than this are dropped
 DRAW_LINE_MAX_MM = 1.5      # a drawn line narrower than this is sewn as a running line
 DRAW_SATIN_BAND_MM = 4.0    # a drawn closed shape this narrow or less is sewn as satin

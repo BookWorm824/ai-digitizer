@@ -151,7 +151,7 @@ def test_fill_gets_an_edge_run_then_underlay_then_top():
 
 
 @pytest.mark.parametrize("fabric, edge, spacing", [
-    ("tshirt", True, 2.5), ("hoodie", True, 3.0), ("polo", True, 3.5), ("denim", True, 0.0)])
+    ("tshirt", True, 3.0), ("hoodie", True, 3.5), ("polo", True, 4.0), ("denim", True, 0.0)])
 def test_fabric_sets_how_much_underlay(fabric, edge, spacing):
     r = config.rules_for(fabric)
     assert r["underlay_edge_run"] is edge and r["underlay_spacing_mm"] == spacing

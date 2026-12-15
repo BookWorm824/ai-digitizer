@@ -339,6 +339,12 @@ missing. The changes, in order, one round each:
    (their tucked columns must first be sewn before the column over them).
 4. Fill underlay rows at least 3 mm apart, and a little off square on knits; no edge-run
    underlay on knits and soft hats.
+   **Built 12-14 (committed, not pushed):** fill underlay rows 3 / 3.5 / 4 mm apart
+   (heavy / medium-heavy / medium, were 2.5 / 3 / 3.5); on knits (T-shirt, polo, hoodie,
+   fleece, beanie) the fill underlay is turned 15 degrees off square, away from the knit's
+   up-and-down lines; on knits and soft hats satins get a zigzag underlay (two crossing
+   passes on wide columns) instead of edge runs. Fill edge runs stay (the same channel
+   uses them on sweatshirts to hold the area). New "Zigzag only" choice in a part's settings.
 5. Pull compensation without the extra width term.
 6. Line-art satins at least 1.3 mm, main outlines 1.5-2 mm.
 7. Ties a stitch or two inside a shape, never at a tip.

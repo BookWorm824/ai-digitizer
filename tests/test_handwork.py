@@ -226,9 +226,18 @@ def test_drawn_fill_in_the_app_thins_what_is_under_it(base):
     r = _run([{"type": "draw", "points": [v / ref for p in sq for v in p], "closed": True,
                "look": "fill", "hex": "#00aa00"}])
     assert r["edits_applied"] == 1
-    # without trimming, the square's stitches (about 64 mm2 of fill) come on top of the old
-    # ones; with it they replace most of them
-    assert r["stats"]["stitches"] - base["stats"]["stitches"] < 150
+    # the fill that was under the square is cut away: none of its stitches are left inside
+    # (keeping clear of the strip along the square's edge that it keeps under the new fill)
+    inner = Polygon(sq).buffer(-2.0)
+
+    def under(res):
+        return sum(1 for b in res["blocks"] if b.get("hex") != "#00aa00" for sg in b["segments"]
+                   for i in range(0, len(sg), 2) if inner.contains(Point(sg[i], sg[i + 1])))
+    assert under(base) > 5 and under(r) == 0
+    # and the design doesn't grow by much more than the square itself (about 120 stitches).
+    # (Not a tight limit: on a small shape, rows ending at the hole's edge cost about as many
+    # stitches as the hole saves, and that swings by 100 with the underlay settings.)
+    assert r["stats"]["stitches"] - base["stats"]["stitches"] < 250
 
 
 # ───────────── single stitches ─────────────

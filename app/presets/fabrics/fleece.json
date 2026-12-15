@@ -12,7 +12,9 @@
     "baste_gap_mm": 3.0,
     "under_border_share": 0.85,
     "letter_min_add_mm": 2.0,
-    "letter_gap_min_mm": 0.8
+    "letter_gap_min_mm": 0.8,
+    "underlay_turn_deg": 15.0,
+    "satin_edge_underlay": false
   },
   "stabilizer": "Cutaway with spray adhesive",
   "notes": [
