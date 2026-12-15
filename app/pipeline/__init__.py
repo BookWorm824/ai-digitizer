@@ -516,7 +516,7 @@ def run_pipeline(data: bytes, out_dir: Path, name: str = "design", *,
                     else threads.match_all(b["rgb"], owned), "stop": bool(b.get("stop")),
                     "stitches": sum(len(s) for s in b["segments"])} for b in plan["blocks"]],
         "areas": edits_stage.areas(classified["objects"], palette, classified.get("rows"), rules,
-                                   plan.get("ends")),
+                                   plan.get("ends"), classified.get("order")),
         "edit_notes": classified.get("edit_notes", []),
         "applique": None if not plan.get("applique") else {
             "pieces": plan["applique"], "steps": applique.steps(plan["applique"]),

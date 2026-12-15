@@ -362,6 +362,10 @@ missing. The changes, in order, one round each:
    own underlay choice wins. Rare on the bench, because shapes are cut out from under
    each other; it matters for parts layered by hand.
 9. Fill direction at least 15 degrees off the satins on top; round sharp fill points.
+   **Built 12-15 (committed, not pushed):** where many satin stitches lying on a fill run
+   within 15 deg of its rows, the fill takes its other angle (only between angles that
+   need the same number of sections). Fill points sharper than 60 deg are rounded
+   (0.3 mm), never splitting a part or adding a trim; lettering is left as it is.
 10. Later: centred start on flat designs, appliqué cover stitch after inner details, wider
     letter spacing when lettering is outlined, trims per 1,000 stitches in the check.
 

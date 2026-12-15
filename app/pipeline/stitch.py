@@ -978,11 +978,122 @@ FILL_ANGLES = (18.0, 162.0)   # deep-dive rule 38: 15-20 deg off level (or its m
                               # 45 deg (the fabric stretches on the bias), never upright
 
 
-def best_fill_angle(poly: Polygon, base: float, spacing: float) -> float:
+FILL_INLINE_DEG = 15.0      # satin stitches this close to a fill's rows run in line with it
+FILL_INLINE_SHARE = 0.3     # ... and this share of them on the fill makes the fill turn
+FILL_ON_SHARE = 0.5         # a satin this much on a fill's silhouette lies on it
+FILL_POINT_DEG = 60.0       # fill points sharper than this are rounded off
+FILL_POINT_ROUND_MM = 0.3   # ... with this radius
+
+
+def satins_on_fills(objects: list, order: list | None) -> dict:
+    """For each fill (by index), the stitch directions of the satins sewn after it that lie
+    on it (in it or on top of it, knocked-out or not): [(angle_deg, weight)], the angle of
+    the satin's stitches (across its column) weighted by length."""
+    rank = {c: i for i, c in enumerate(order or [])}
+    sats = []
+    for o in objects:
+        if o.get("kind") != "satin" or o.get("outline") is None or o.get("center") is None:
+            continue
+        c = np.asarray(o["center"], float)
+        if len(c) < 2:
+            continue
+        d = np.diff(c, axis=0)
+        w = np.hypot(d[:, 0], d[:, 1])
+        ang = (np.degrees(np.arctan2(d[:, 1], d[:, 0])) + 90.0) % 180.0
+        sats.append((o, o["outline"], [(float(a), float(x)) for a, x in zip(ang, w) if x > 0]))
+    out = {}
+    if not sats:
+        return out
+    for i, f in enumerate(objects):
+        if f.get("kind") != "fill" or f.get("poly") is None or f["poly"].is_empty:
+            continue
+        r = rank.get(f["color"])
+        if r is None:
+            continue
+        whole = unary_union([Polygon(p.exterior) for p in polygons_of(f["poly"])])
+        if whole.is_empty:
+            continue
+        g = prep(whole)
+        dirs = []
+        for o, outline, sd in sats:
+            if rank.get(o["color"], -1) <= r or not g.intersects(outline):
+                continue
+            try:
+                share = outline.intersection(whole).area / max(outline.area, 1e-9)
+            except Exception:   # noqa: BLE001 - odd geometry: skip
+                continue
+            if share >= FILL_ON_SHARE:
+                dirs += sd
+        if dirs:
+            out[i] = dirs
+    return out
+
+
+def _inline_share(angle: float, dirs: list) -> float:
+    total = sum(w for _, w in dirs)
+    if total <= 0:
+        return 0.0
+    near = sum(w for a, w in dirs
+               if min(abs(a - angle) % 180.0, 180.0 - abs(a - angle) % 180.0) < FILL_INLINE_DEG)
+    return near / total
+
+
+def round_fill_points(poly):
+    """Round off a fill's sharp points (Embroidery Legacy GrBqFr0Rh7s 33:18, 35:02: "I try
+    to avoid sharp points in fills", they risk poking past the line; a sharp tip is all
+    short rows). Only points sharper than FILL_POINT_DEG lose anything: their tip is
+    rounded with radius FILL_POINT_ROUND_MM (a 30 deg point gets about 0.9 mm shorter);
+    square corners, curves and thin parts are left as they are."""
+    if poly is None or poly.is_empty:
+        return poly
+    r = FILL_POINT_ROUND_MM
+    discs = []
+    for p in polygons_of(poly):
+        for ring in [p.exterior, *p.interiors]:
+            pts = np.asarray(ring.coords)[:-1]
+            n = len(pts)
+            if n < 3:
+                continue
+            for k in range(n):
+                a, v, b = pts[k - 1], pts[k], pts[(k + 1) % n]
+                u1, u2 = a - v, b - v
+                l1, l2 = math.hypot(*u1), math.hypot(*u2)
+                if l1 < 1e-9 or l2 < 1e-9:
+                    continue
+                cos = float(np.dot(u1, u2) / (l1 * l2))
+                if cos <= math.cos(math.radians(FILL_POINT_DEG)):
+                    continue        # not a sharp turn
+                disc = Point(v).buffer(4 * r, 16)
+                # (a sharp point of the shape, not a sharp notch into it)
+                if disc.intersection(p).area < 0.25 * disc.area:
+                    discs.append(disc)
+    if not discs:
+        return poly
+    try:
+        opened = poly.buffer(-r, 16).buffer(r, 16)
+        near = unary_union(discs)
+        # (round inside the circles round the sharp points, the drawn shape elsewhere)
+        out = poly.difference(near).union(opened.intersection(near).intersection(poly))
+        # (closing hairline cracks, then dropping the tiny steps that leaves: row ends and
+        # the travel along the edge would make very short stitches on them)
+        out = out.buffer(1e-4, 4).buffer(-1e-4, 4).simplify(0.05)
+    except Exception:   # noqa: BLE001 - odd geometry: leave it
+        return poly
+    if out.is_empty or out.area < 0.9 * poly.area:
+        return poly
+    if len(polygons_of(out)) != len(polygons_of(poly)):
+        return poly                 # it cut through a thin neck: a part would split in two
+    return out
+
+
+def best_fill_angle(poly: Polygon, base: float, spacing: float, avoid: list | None = None) -> float:
     """The fill angle that cuts this shape into the fewest separate sections, so it needs the
     fewest jumps and travel runs (the Soft Sight patent), choosing only from angles that
     stay close to level (Erich Campbell: 15-20 deg off horizontal). `base` is preferred on
-    ties, so neighbouring colors get different angles."""
+    ties, so neighbouring colors get different angles. `avoid`: stitch directions of
+    satins lying on the fill (satins_on_fills); on a tie, where many of them run in line
+    with the base angle, the fill turns the other way (Embroidery Legacy pHEsUIwDuyU 2:48-
+    3:34: not a fill in line with the satins of the lettering on it; guidelines at 15 deg)."""
     if poly.area < 80.0:
         # Small blocks (windows): rows along the longer side give clean, square edges;
         # slanted rows leave a staircase along the sides of a small rectangle.
@@ -994,13 +1105,19 @@ def best_fill_angle(poly: Polygon, base: float, spacing: float) -> float:
             e = e1 if math.hypot(*e1) >= math.hypot(*e2) else e2
             return math.degrees(math.atan2(e[1], e[0])) % 180.0
         return base
-    best = None
-    for k, angle in enumerate((base,) + tuple(a for a in FILL_ANGLES if a != base)):
+    counts = []
+    for angle in (base,) + tuple(a for a in FILL_ANGLES if a != base):
         rot = affinity.rotate(poly, -angle, origin=(0, 0))
-        n = len(_sections(_rows(rot, max(spacing * 4, 1.2))))
-        if best is None or n < best[0]:
-            best = (n, angle)
-    return best[1]
+        counts.append((len(_sections(_rows(rot, max(spacing * 4, 1.2)))), angle))
+    fewest = min(n for n, _ in counts)
+    ties = [a for n, a in counts if n == fewest]
+    if avoid and len(ties) > 1:
+        here = _inline_share(ties[0], avoid)
+        if here > FILL_INLINE_SHARE:
+            other = min(ties[1:], key=lambda a: _inline_share(a, avoid))
+            if _inline_share(other, avoid) < here - 0.1:
+                return other
+    return ties[0]
 
 
 def fill_segments(poly: Polygon, angle_deg: float, spacing: float, length: float,
@@ -1619,6 +1736,7 @@ def _on_top_share(obj: dict, ground) -> float:
 
 def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
     stitched = []
+    on_fills = satins_on_fills(classified["objects"], classified.get("order"))
     ground: dict = {}
     held = _held_by_earlier(classified["objects"], classified.get("order"), ground) \
         if rules.get("comp_per_side", True) else {}
@@ -1690,10 +1808,19 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
             angle = obj.get("angle")
             if angle is None:
                 angle = best_fill_angle(obj["poly"], FILL_ANGLES[obj["color"] % 2],
-                                        orules["fill_spacing_mm"])
-            segments = stitch_fill(obj, dict(orules, fill_spacing_mm=orules["fill_spacing_mm"]
-                                             * obj.get("spacing_scale", 1.0)), angle)
+                                        orules["fill_spacing_mm"], on_fills.get(src))
             shape = obj["poly"]
+            frules = dict(orules, fill_spacing_mm=orules["fill_spacing_mm"]
+                          * obj.get("spacing_scale", 1.0))
+            rounded = round_fill_points(obj["poly"]) \
+                if obj.get("seq") is None and obj.get("text_row") is None else obj["poly"]
+            segments = stitch_fill(dict(obj, poly=rounded), frules, angle)
+            if rounded is not obj["poly"]:
+                # (a rounded point must not cost a trim: where the thread travelled
+                # through the point to reach another part, keep the point)
+                plain = stitch_fill(obj, frules, angle)
+                if len(plain) < len(segments):
+                    segments = plain
         if segments:
             stitched.append({"kind": obj["kind"], "color": obj["color"], "segments": segments,
                              "reversible": (obj["kind"] == "run" or bool(obj.get("block")))

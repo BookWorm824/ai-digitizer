@@ -1048,13 +1048,14 @@ def own_values(o: dict, rules: dict) -> dict:
 
 
 def areas(objects: list, palette: list, rows: list | None = None, rules: dict | None = None,
-          ends: dict | None = None) -> list:
+          ends: dict | None = None, order: list | None = None) -> list:
     """What the preview needs to know which area a click lands on: one outline per object.
     Lettering says so, with its words when they are known, so it can be retyped. Each area
     also says how it is sewn now, which other ways are offered (or why not), and the
     direction of a fill's stitches."""
-    from .stitch import FILL_ANGLES, best_fill_angle
+    from .stitch import FILL_ANGLES, best_fill_angle, satins_on_fills
     rules = rules or {}
+    on_fills = satins_on_fills(objects, order) if order else {}
     words = {r["row"]: r.get("text") for r in rows or []}
     out = []
     for i, o in enumerate(objects):
@@ -1097,7 +1098,8 @@ def areas(objects: list, palette: list, rows: list | None = None, rules: dict | 
             else:
                 # (what the stitch stage will choose; long bending shapes turn with the shape)
                 a["angle"] = round(best_fill_angle(o["poly"], FILL_ANGLES[o["color"] % 2],
-                                                   rules.get("fill_spacing_mm", 0.4)), 1)
+                                                   rules.get("fill_spacing_mm", 0.4),
+                                                   on_fills.get(i)), 1)
                 a["auto"] = True
         if o.get("text_row") is not None:
             a["mate"] = f"r{o['text_row']}"
