@@ -368,6 +368,11 @@ missing. The changes, in order, one round each:
    (0.3 mm), never splitting a part or adding a trim; lettering is left as it is.
 10. Later: centred start on flat designs, appliqué cover stitch after inner details, wider
     letter spacing when lettering is outlined, trims per 1,000 stitches in the check.
+    **Built 12-15 (committed, not pushed):** the check warns at 20+ trims and more than 10
+    per 1,000 stitches (production files: median 3, upper quarter 5.4); an appliqué's
+    border sews after the details inside it, the trim stop moving before the details.
+    Not done: the centred start (it changes the order of every design; needs its own
+    round) and outlined-letter spacing (added words have no outline option yet).
 
 ## Order of work
 

@@ -58,7 +58,8 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from shapely.geometry import LineString, MultiLineString, Point, Polygon
+from shapely.geometry import LineString, MultiLineString, MultiPoint, Point, Polygon
+from shapely.prepared import prep
 from shapely.ops import nearest_points, substring, unary_union
 
 from . import sequence, stitch
@@ -454,6 +455,41 @@ def _segments(runs: list, rules: dict) -> list:
     return out
 
 
+def _cover_last(blocks: list, at: int, n_new: int, details: set, width: float) -> None:
+    """Move a piece's cover border after the detail colours that sew inside it (in place).
+    Only over blocks that keep off the border: a part sewn across the edge still goes on
+    top of the cover. With trim-in-place the stop to trim moves to the first detail, so the
+    fabric is still trimmed before anything else sews on it."""
+    ci = next((k for k in range(at, at + n_new) if blocks[k].get("applique") == "cover"), None)
+    if ci is None:
+        return
+    band = unary_union([LineString(s).buffer(width / 2.0 + 0.5) for s in blocks[ci]["segments"]
+                        if len(s) > 1])
+    if band.is_empty:
+        return
+    band = prep(band)
+    first = last = None
+    for k in range(at + n_new, len(blocks)):
+        b = blocks[k]
+        if b.get("applique") or b.get("stop") or b.get("label"):
+            break
+        if b.get("color") in details:
+            first = k if first is None else first
+            last = k
+            continue
+        pts = [p for s in b["segments"] for p in s]
+        if pts and band.intersects(MultiPoint(pts)):
+            break                     # a part across the edge: the cover goes first
+    if last is None:
+        return
+    cover = blocks.pop(ci)
+    if cover.get("stop"):
+        # (trim-in-place: the machine stops for the trim before the first detail)
+        blocks[first - 1] = dict(blocks[first - 1], stop=True, label=cover.get("label"))
+        cover = {k: v for k, v in cover.items() if k not in ("stop", "label")}
+    blocks.insert(last, cover)
+
+
 def pieces_of(objects: list) -> list[tuple[int, dict]]:
     return [(i, o) for i, o in enumerate(objects) if o["kind"] == "fill" and o.get("applique")]
 
@@ -548,7 +584,21 @@ def add(plan: dict, objects: list, palette: list, order: list, rules: dict) -> t
                         "applique": "place"})
         lay = STEP_NAMES["lay_precut" if how == "precut" else "lay_over"]
         laid = list(range(first, len(info)))        # the pieces laid at this stop
-        if how == "precut":
+        # details inside the fabric that sew after it (Embroidery Legacy rule 92, cmRZpWUrJ7U
+        # 2:18: placement, tack-down, trim, details, then the cover last, so the cover
+        # finishes the edge on top and hides the details' ends)
+        details = inside & {b.get("color") for b in blocks[at:] if not b.get("applique")}
+        if how == "precut" and not tack:
+            details = set()             # an open zigzag is the tack-down: it sews at once
+        if how == "precut" and details and cover:
+            seg = _segments(tack, rules)
+            if seg:
+                new.append({"color": color, "rgb": rgb, "segments": seg, "stop": True, "label": lay,
+                            "applique": "tack", "fabric": laid})
+            seg = _segments(cover, rules)
+            if seg:
+                new.append({"color": color, "rgb": rgb, "segments": seg, "applique": "cover"})
+        elif how == "precut":
             seg = _segments(tack + cover, rules)
             if seg:
                 new.append({"color": color, "rgb": rgb, "segments": seg, "stop": True, "label": lay,
@@ -563,6 +613,8 @@ def add(plan: dict, objects: list, palette: list, order: list, rules: dict) -> t
                 new.append({"color": color, "rgb": rgb, "segments": seg, "stop": True,
                             "label": STEP_NAMES["trim"], "applique": "cover"})
         blocks[at:at] = new
+        if details:
+            _cover_last(blocks, at, len(new), details, width)
     out = dict(plan, blocks=blocks)
     xs = [p[0] for b in blocks for sg in b["segments"] for p in sg]
     ys = [p[1] for b in blocks for sg in b["segments"] for p in sg]

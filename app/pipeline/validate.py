@@ -120,6 +120,10 @@ def largest_size_in(w: float, h: float, hoops: list, margin: float) -> float:
     return _quarter_down(max(w, h) * best * 0.995 / MM_PER_INCH)
 
 
+TRIMS_PER_1000_WARN = 10.0  # Lauren's production files: median 3, upper quarter 5.4 per 1,000
+TRIMS_WARN_MIN = 20         # ... and only once there are this many
+
+
 def run(plan: dict, stitched: dict, classified: dict, fabric: dict, hoops: list, rules: dict,
         hints: dict | None = None, debug_dir: Path | None = None) -> dict:
     hints = hints or {}
@@ -247,6 +251,17 @@ def run(plan: dict, stitched: dict, classified: dict, fabric: dict, hoops: list,
     if plan["stitch_count"] > 60000:
         add("yellow", f"This is a big job: {plan['stitch_count']:,} stitches.",
             [size_fix("Make it smaller", _quarter_down(widest_in * 0.75))])
+    # Trims (Embroidery Legacy qoZg1c6UwEI 16:59: a trim costs about as long as 120
+    # stitches; L-etiWJ61tM 1:20: too many trims is a red flag in a bought file)
+    trims = int(plan.get("trims") or 0)
+    if plan["stitch_count"] and trims >= TRIMS_WARN_MIN \
+            and 1000.0 * trims / plan["stitch_count"] > TRIMS_PER_1000_WARN:
+        per = 1000.0 * trims / plan["stitch_count"]
+        bigger = min(max_in, _quarter_down(widest_in * 1.25))
+        add("yellow", f"This design has a lot of trims ({trims}, about {per:.0f} for every "
+                      "1,000 stitches). Each one adds sewing time and a thread end to clip. "
+                      "Small separate pieces cause them.",
+            [size_fix("Make it bigger", bigger)] if bigger > widest_in + 0.1 else [])
 
     status = "red" if any(m["level"] == "red" for m in msgs) else \
              "yellow" if msgs else "green"

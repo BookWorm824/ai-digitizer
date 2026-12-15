@@ -70,6 +70,12 @@ def _pts(block):
     return [(s[k], s[k + 1]) for s in block["segments"] for k in range(0, len(s), 2)]
 
 
+def _green(r):
+    """The fabric thread's stitching after its outline: tack-down and border, wherever the
+    border sews (after the details inside, round 10)."""
+    return [b for b in r["blocks"] if b["hex"] == "#1e6e3c"][1:]
+
+
 def _ring_poly(piece, key="rings"):
     r = piece[key][0]
     return Polygon(list(zip(r[0::2], r[1::2])))
@@ -146,7 +152,7 @@ def test_border_is_centred_on_the_edge_at_the_chosen_width(base):
         piece = r["applique"]["pieces"][0]
         assert piece["width"] == width
         edge = _ring_poly(piece).exterior
-        d = np.array([edge.distance(Point(p)) for p in _pts(r["blocks"][2])])
+        d = np.array([edge.distance(Point(p)) for p in _pts(_green(r)[-1])])
         # needle points sit on both edges of the border (plus pull allowance), none far off
         assert width / 2 <= float(np.percentile(d, 90)) <= width / 2 + 0.7
         assert d.max() <= 1.6 * width
@@ -416,7 +422,7 @@ def test_blanket_stitch_rides_the_edge_with_prongs_into_the_fabric(base):
     r = _fabric(base, edge="blanket")
     piece = r["applique"]["pieces"][0]
     poly = _ring_poly(piece)
-    pts = _pts(r["blocks"][1])
+    pts = [p for b in _green(r) for p in _pts(b)]
     d_in = np.array([poly.exterior.distance(Point(p)) for p in pts])
     assert all(poly.buffer(0.1).contains(Point(p)) for p in pts)     # nothing off the fabric
     deep = d_in > 2.0

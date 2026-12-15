@@ -4,9 +4,11 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-14 night (Lauren: "Go to round 5", then "keep moving through all the rounds" overnight)
+Last updated: 2026-12-15 early morning (overnight rounds 6-10 done, committed, not pushed)
 
 ## Waiting on Lauren
+- Embroidery Legacy rounds 1-10 and the VP3 fix are committed on this PC but NOT pushed:
+  say "Push it" when you want them. The before/after pictures are in `sew-out test/`.
 - Appliqué edges and touching pieces are pushed (12-12): run `start.bat` to update, then
   click a filled part > Fabric piece > Edge (Satin border / Open zigzag / Blanket stitch),
   and try two fabric pieces side by side (the first one tucks under the second).
@@ -51,7 +53,9 @@ Last updated: 2026-12-14 night (Lauren: "Go to round 5", then "keep moving throu
       (ties a stitch or two inside the part, not at a tip) built and committed, not pushed. Round 8
       (no underlay under parts sewn on top of an earlier fill) built and committed, not pushed.
       Round 9 (fill rows turned away from satins on them; sharp fill points rounded)
-      built and committed, not pushed. Then, overnight
+      built and committed, not pushed. Round 10 (trims warning in the check; appliqué border
+      after the details inside) built and committed, not pushed. Left from round 10: a
+      centred start on flat designs, wider spacing for outlined added words. Then, overnight
       (Lauren 12-14 night: "keep moving through all the rounds"): rounds 6-10, each
       committed locally, not pushed.
 - [ ] gradient_sunset@3.5 now shows red for a pile-up (about 10 layers where the black
