@@ -32,7 +32,10 @@ RULES: dict = {
     "bean_stitch_mm": 2.0,        # bean stitch length (sources: about 2 mm)
     "text_run_mm": 4.0,           # lettering shorter than this is sewn as running-stitch letters
                                   # (satin letters under 4 mm close up: tried at 3.7 mm)
-    "satin_net_min_mm": 1.1,      # lines of a web drawn this wide or more are narrow satin
+    # lines of a web sewn as satin are at least this wide: production files' narrowest satin
+    # is 1.32 mm (median of 66, tools/study.py); Embroidery Legacy finds 1 mm "a little bit
+    # too thin" and makes it 1.4 (xKr_22sUiPY 19:16), 1.5 for production caps (8uG7nanQapU 37:04)
+    "satin_net_min_mm": 1.3,
     "text_narrow_satin_mm": 4.0,  # from here to 6 mm letters are a narrow (1.0-1.2 mm) satin
     "min_text_mm": 6.0,           # smallest cap height that reads cleanly in satin (Hatch, Melco)
     "auto_drop_text_mm": 2.0,     # text under this can't be read in thread: left out unless kept

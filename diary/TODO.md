@@ -46,13 +46,15 @@ Last updated: 2026-12-14 night (Lauren: "Go to round 5", then "keep moving throu
       "Go to round 3"). Round 4 (underlay by fabric: rows 3 mm+ apart, turned on knits,
       zigzag satin underlay on knits and soft hats) built and committed, not pushed (Lauren:
       "Go to round 4"). Round 5 (pull allowance: the fabric's own amount, extra only on
-      satins wider than 5 mm) built and committed, not pushed (Lauren: "Go to round 5"). Then, overnight
+      satins wider than 5 mm) built and committed, not pushed (Lauren: "Go to round 5"). Round 6
+      (line-art satins at least 1.3 mm, outside lines 1.5) built and committed, not pushed. Then, overnight
       (Lauren 12-14 night: "keep moving through all the rounds"): rounds 6-10, each
       committed locally, not pushed.
 - [ ] gradient_sunset@3.5 now shows red for a pile-up (about 10 layers where the black
       outline turns over two orange fills). The spot was just as deep before round 5; it
       was one 1 mm square too small for the check to count. Same family as the pile-up
-      item above.
+      item above. Also varsity_outline@3.5: a yellow 8-layer spot appeared with round 6's
+      heavier outside lines (same family: lines meeting at sharp turns).
 - [ ] Join stitches for traced shapes too: sew a column that tucks under another before
       that column (today only lettering is sure to), then give its end the same zigzag.
 - [x] VP3 files: stitch positions drifted up to 0.2 mm from the design (the other formats

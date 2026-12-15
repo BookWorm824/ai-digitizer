@@ -350,6 +350,9 @@ missing. The changes, in order, one round each:
    side (a 4 mm cotton satin sews 4.4 mm, as in Embroidery Legacy's file; was 4.8). Only
    satins wider than 5 mm get more, 0.05 mm per side for each mm wider, at most 0.5.
 6. Line-art satins at least 1.3 mm, main outlines 1.5-2 mm.
+   **Built 12-14 (committed, not pushed):** outline-web satins at least 1.3 mm (was 1.1);
+   in a drawing that encloses something, the lines round its outside at least 1.5 mm.
+   Crowded lines still drop to running stitch. A lone line keeps its width.
 7. Ties a stitch or two inside a shape, never at a tip.
 8. Lighter underlay for satins sewn on top of an earlier fill.
 9. Fill direction at least 15 degrees off the satins on top; round sharp fill points.

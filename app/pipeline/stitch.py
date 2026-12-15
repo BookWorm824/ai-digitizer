@@ -125,7 +125,7 @@ def _outline_satin(route: list, widths: list, rules: dict):
     corners close and joins lap: half a width at a corner, half a millimetre where a line
     butts into others, nothing at a loose end."""
     from . import lettering                       # noqa: PLC0415 - avoid a circular import
-    least = rules.get("satin_net_min_mm", 1.1)
+    least = rules.get("satin_net_min_mm", 1.3)
     most = rules.get("satin_max_mm", 7.0)
     seen, degree = set(), {}
     for poly in route:

@@ -945,7 +945,7 @@ def _web_weights(route: list, piece, least: float, bold: float,
             # detail never satin)
             out = [0.0 if LineString(seg).length < DETAIL_LEN_MM else v
                    for seg, v in zip(route, out)]
-        return _uncrowd(route, out)
+        return _uncrowd(route, _outer_heavier(route, piece, out, widths))
     twins = _twins(route, axis)
     for k, t in twins.items():                      # the two sides measure alike
         widths[k] = widths[t] = max(widths[k], widths[t])
@@ -966,7 +966,7 @@ def _web_weights(route: list, piece, least: float, bold: float,
             out.append(weight)
         else:
             out.append(float(max(weight, 1.5 * typical)))
-    out = _uncrowd(route, out)
+    out = _uncrowd(route, _outer_heavier(route, piece, out, widths))
     for k, t in twins.items():                      # ... and are sewn alike
         if out[k] != out[t]:
             out[k] = out[t] = 0.0 if min(out[k], out[t]) == 0.0 else max(out[k], out[t])
@@ -976,6 +976,34 @@ def _web_weights(route: list, piece, least: float, bold: float,
     fine = float(lengths[np.asarray(out) == 0.0].sum()) / max(float(lengths.sum()), 1e-9)
     if fine > FINE_WEB_SHARE:
         return None
+    return out
+
+
+def _outer_heavier(route: list, piece, weights: list, widths) -> list:
+    """Satin lines that run along the outside of the drawing (its silhouette) are sewn at
+    least OUTER_LINE_MM wide. Only for a drawing that encloses something (an outline round
+    a shape); a lone line or an open scribble keeps its width."""
+    parts = [g for g in getattr(piece, "geoms", [piece]) if hasattr(g, "exterior")]
+    if not parts:
+        return list(weights)
+    whole = unary_union([Polygon(g.exterior) for g in parts])
+    if whole.area < 1.5 * piece.area:                # nothing much enclosed
+        return list(weights)
+    edge = whole.boundary
+    if hasattr(whole, "geoms"):
+        edge = unary_union([g.exterior for g in whole.geoms])
+    elif hasattr(whole, "exterior"):
+        edge = whole.exterior
+    out = []
+    for seg, w, drawn in zip(route, weights, widths):
+        ls = LineString(seg)
+        if w <= 0 or w >= OUTER_LINE_MM or ls.length < 1.0:
+            out.append(w)
+            continue
+        reach = max(float(drawn), w) / 2.0 + 0.35
+        near = [edge.distance(ls.interpolate(f, normalized=True)) <= reach
+                for f in np.linspace(0.2, 0.8, 7)]
+        out.append(OUTER_LINE_MM if sum(near) >= 6 else w)
     return out
 
 
@@ -997,6 +1025,11 @@ def _twins(route: list, axis: float | None) -> dict:
 
 
 CLEAR_MM = 0.5        # satin lines closer than this (edge to edge) sew as one blob
+# The lines round the outside of a drawing are its main outline: sewn at least this wide
+# (Embroidery Legacy thickens "the border around the outside", xKr_22sUiPY 19:37; 1.5 mm in
+# production, 8uG7nanQapU 37:04; 2 mm cartoon ink lines, GrBqFr0Rh7s 1:02:33; production
+# files' typical satin 2.2 mm). Crowded ones still go to running stitch (_uncrowd).
+OUTER_LINE_MM = 1.5
 FINE_WEB_SHARE = 0.3  # more of a web than this unfit for satin: sew it all as lines
 
 
@@ -1464,7 +1497,7 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
             shapes[color] = rings.split(shapes[color], found)
             # (rings follow the line rules: drawn bold, a satin at least the narrowest
             # net satin; finer, a run. Training: satin borders 1-1.2 mm at the least)
-            ring_objects += rings.objects(found, color, rules.get("satin_net_min_mm", 1.1),
+            ring_objects += rings.objects(found, color, rules.get("satin_net_min_mm", 1.3),
                                           rules.get("line_bold_mm", 0.8))
     # colors that draw lines (a web of outlines somewhere in them): their narrow parts are
     # lines. In any other color a narrow part is a solid shape that happens to be small.
@@ -1604,7 +1637,7 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
             o = {"kind": "run", "color": color, "line": line, "route": route,
                  "width_mm": width, "bean": False, "bold": bool(bold)}
             if use_satin and not rules.get("knockdown", False):
-                weights = _web_weights(route, piece, rules.get("satin_net_min_mm", 1.1),
+                weights = _web_weights(route, piece, rules.get("satin_net_min_mm", 1.3),
                                        bold_from, net.get("axis"),
                                        rules.get("drawn_line_mm"),
                                        detail_runs=design_mm <= DETAIL_RUNS_MAX_MM)
@@ -1992,7 +2025,7 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
     objects.extend(ring_objects)
     dropped += _drop_specks(objects)
     _match_mirrors(objects, bounds)
-    _match_mirror_lines(objects, bounds, rules.get("satin_net_min_mm", 1.1))
+    _match_mirror_lines(objects, bounds, rules.get("satin_net_min_mm", 1.3))
     _same_weight_rows(objects)
     _fit_fills_to_lines(objects, order)
 
