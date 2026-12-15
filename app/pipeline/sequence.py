@@ -25,7 +25,7 @@ import cv2
 import numpy as np
 from skimage.graph import route_through_array
 
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
@@ -86,11 +86,50 @@ SMALL_TIE_WIDTH_MM = 1.5    # parts narrower than this get the small tie (traini
 SMALL_TIE_TEXT_MM = 5.0     # ... and letters shorter than this
 
 
-def _tie(pts: list, tie: float, passes: int = 1, tie_end: float | None = None) -> list:
+TIE_BACK_POINTS = 8         # a tie-off may go back over at most this many needle points
+TIE_BACK_MM = 2.0           # ... beyond the first, only to points this close to the end
+TIE_LOOK_MM = 1.0           # it goes where most of the part lies within this reach
+
+
+def _tie_off_point(pts: list, shape) -> int:
+    """Where the thread ties off: the last needle point, or a little way back along the
+    path where more of the part surrounds it (Embroidery Legacy 6kfxsdMTurQ 4:26-5:45: a
+    tie-out "at the very top of the letter I" is a visual distraction; move the stop point
+    "down a stitch" into the object so the knot sinks in; b01 V8 19:25: never at a sharp
+    tip, the tie blunts it). One stitch back is always allowed (a run's or a fill's last
+    stitch); further only to points within TIE_BACK_MM of the end (down a satin column,
+    whose needle points zigzag side to side). The nearest point with nearly the most of
+    the part around it wins. Returns its index."""
+    n = len(pts)
+    if shape is None or n < 4:
+        return n - 1
+
+    def around(p):
+        return shape.intersection(Point(p).buffer(TIE_LOOK_MM, 8)).area
+
+    here = around(pts[-1])
+    cands = []
+    for k in range(n - 2, max(0, n - 2 - TIE_BACK_POINTS), -1):
+        if k == n - 2 or dist(pts[k], pts[-1]) <= TIE_BACK_MM:
+            cands.append((k, around(pts[k])))
+    if not cands:
+        return n - 1
+    best = max(a for _, a in cands)
+    if best <= here * 1.15 + 1e-9:
+        return n - 1
+    return next(k for k, a in cands if a >= 0.9 * best)
+
+
+def _tie(pts: list, tie: float, passes: int = 1, tie_end: float | None = None,
+         shape=None) -> list:
     """Add lock stitches at both ends: tiny steps forward and back along the first and last
     stitch, `passes` times. `tie_end` sizes the end's tie when it differs (the thread may
-    start on a big fill and end on a thin letter)."""
+    start on a big fill and end on a thin letter). With the part's `shape`, the tie-off
+    goes back a stitch or two over what was just sewn, to a point inside the part rather
+    than at its tip or corner (_tie_off_point)."""
     passes = max(1, min(3, int(passes)))
+    stop = _tie_off_point(pts, shape)
+    back = [pts[k] for k in range(len(pts) - 2, stop - 1, -1)]   # sewn over, backwards
 
     def step(a, b, size):
         d = dist(a, b)
@@ -100,10 +139,12 @@ def _tie(pts: list, tie: float, passes: int = 1, tie_end: float | None = None) -
         return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 
     s0 = step(pts[0], pts[1], tie)
-    s1 = step(pts[-1], pts[-2], tie if tie_end is None else tie_end)
+    end = pts[stop]
+    s1 = step(end, pts[stop + 1] if stop < len(pts) - 1 else pts[-2],
+              tie if tie_end is None else tie_end)
     head = [pts[0], s0] * passes
-    tail = [s1, pts[-1]] * passes
-    return head + pts + tail
+    tail = [s1, end] * passes
+    return head + pts + back + tail
 
 
 def _extent(o: dict) -> tuple:
@@ -346,6 +387,7 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
     order_stop, stopped = [], set()
     order_shapes, order_colors, order_thin, order_letter, order_of = [], [], [], [], {}
     order_block, order_inner, order_ids, order_h = [], [], [], []
+    order_raw = []                                  # each piece's own shape, as given
     for n, (color_n, raw_segments) in enumerate(raw_blocks):
         for j, (_sg, shape) in enumerate(raw_segments):
             order_of[(n, j)] = len(order_shapes)
@@ -362,6 +404,7 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             order_letter.append(id(shape) in letter_shapes)
             order_h.append(text_h.get(id(shape)))
             order_small.append(id(shape) in small_shapes)
+            order_raw.append(shape)
             first_piece = id(shape) in stop_shapes and id(shape) not in stopped
             order_stop.append(stop_shapes[id(shape)] if first_piece else None)
             if first_piece:
@@ -513,7 +556,7 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
                 # (basting is pulled out afterwards: no lock stitches)
                 final.append(sg if color == -2 else _tie(
                     sg, min(tie, small) if order_small[k0] else tie, rules.get("tie_passes", 1),
-                    min(tie, small) if order_small[k1] else tie))
+                    min(tie, small) if order_small[k1] else tie, shape=order_raw[k1]))
         if not final:
             continue
         if color >= 0 and ends_k and order_stop[ends_k[0][0]]:

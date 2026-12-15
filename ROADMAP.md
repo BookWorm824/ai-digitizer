@@ -354,6 +354,8 @@ missing. The changes, in order, one round each:
    in a drawing that encloses something, the lines round its outside at least 1.5 mm.
    Crowded lines still drop to running stitch. A lone line keeps its width.
 7. Ties a stitch or two inside a shape, never at a tip.
+   **Built 12-14 (committed, not pushed):** the thread goes back over the last stitch or
+   two (at most 2 mm) to where more of the part is round it, and ties off there.
 8. Lighter underlay for satins sewn on top of an earlier fill.
 9. Fill direction at least 15 degrees off the satins on top; round sharp fill points.
 10. Later: centred start on flat designs, appliqué cover stitch after inner details, wider
