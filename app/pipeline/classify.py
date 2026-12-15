@@ -1394,6 +1394,14 @@ def _complete_word(fit: dict, text: list[str], box: list):
     return words[a], (x0, box[1], x1, box[3])
 
 
+def _keep_ink(pls: list, glyphs: list) -> None:
+    """Letters re-set evenly across a traced line still take its letters' own shape
+    (lettering.fit_to_glyph): each is given the line's ink."""
+    ink = unary_union(glyphs)
+    for pl in pls or ():
+        pl.glyph, pl.glyphs = ink, list(glyphs)
+
+
 def _whole_lines(fits: dict, row_info: list, text: list[str]) -> set:
     """Small lettering often traces badly: letters merge, a line breaks into several rows and
     only some of them match a word. When a small row matches words of a known line, the
@@ -1456,6 +1464,7 @@ def _whole_lines(fits: dict, row_info: list, text: list[str]) -> set:
                 w = float(np.median([pl.w for pl in pls]))
                 run = sum(pl.run for pl in pls) * 2 >= len(pls)
                 fit["placements"] = lettering.fit_line(new_text, wbox, H, w, style, run)
+                _keep_ink(fit["placements"], info["glyphs"])
                 fit["text"], fit["part"] = new_text, False
             continue
         if len(members) == 1 and not lettering.overlapping(pls, style):
@@ -1465,6 +1474,7 @@ def _whole_lines(fits: dict, row_info: list, text: list[str]) -> set:
         w = float(np.median([pl.w for pl in pls]))
         run = sum(pl.run for pl in pls) * 2 >= len(pls)
         fit["placements"] = lettering.fit_line(new_text, tuple(box), H, w, style, run)
+        _keep_ink(fit["placements"], [g for r2 in members for g in infos[r2]["glyphs"]])
         fit["text"] = new_text
         if len(members) > 1:
             fit["words"] = (line, 0, len(text[line].split()))

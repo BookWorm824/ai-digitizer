@@ -1830,7 +1830,7 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
                              "stop": obj.get("stop"),
                              "shape": shape, "area_mm2": obj.get("area_mm2", 0.0),
                              "seq": obj.get("seq"), "punct": obj.get("punct", False),
-                             "text_h": obj.get("text_h"),
+                             "text_h": obj.get("text_h"), "open_mm": obj.get("open_mm"),
                              "sew_last": bool(obj.get("sew_last")),
                              # small solid parts (windows, panels): the gaps between them
                              # are part of the design, so no thread may bridge them

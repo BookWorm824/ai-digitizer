@@ -353,6 +353,199 @@ def _flare(col: dict, flares) -> dict | None:
     return _finish(left, right)
 
 
+GLYPH_BODY = 1.5      # a retyped stroke's rail may move out to this x its half width to meet
+GLYPH_REACH = 2.6     # ... the traced letter's edge (this far near a free end: a serif foot)
+GLYPH_SHIFT = 1.0     # ... and may move its middle this x its half width onto the traced stroke
+GLYPH_BODY_H = 0.2    # (in cap heights: the reach is never less than these, for heavy letters)
+GLYPH_REACH_H = 0.33
+GLYPH_SHIFT_H = 0.12
+GLYPH_THIN = 0.55     # ... and in to this x its half width (a thin arm or hairline)
+GLYPH_END_H = 0.2     # a free end's foot is within this x the cap height of the end
+GLYPH_MIN_HALF = 0.4  # mm: no rail closer to the centre than this (satin at least 0.8 mm)
+GLYPH_KEEP = 0.2      # fewer rungs than this share found on the letter: leave the stroke as built
+
+
+REG_SHIFT_H = 0.3     # a retyped letter may move this x the cap height onto its traced letter
+REG_WIDTHS = (0.85, 0.92, 1.0, 1.08, 1.17, 1.27)   # ... and be made this much wider or narrower
+
+
+FIT_OPEN_MM = 0.5     # ... and a thread crossing more open fabric than this to the next one is cut
+LETTER_GAP_MM = 1.0   # retyped letters fitted to a logo keep this much fabric between them
+
+
+def register(pl: Placement, style: str, rules: dict | None = None) -> Placement:
+    """Line a retyped letter up with its traced letter: the shift and width at which it
+    covers most of the letter's ink and least of the fabric beside it. A word set evenly
+    across a traced line puts letters a millimetre or more off the logo's own spacing
+    (training "Whole logo at hat size" rule 6: each letter keeps its own width and place)."""
+    g = pl.glyph
+    H = pl.H
+    base = outline_of(pl, style)
+    if base.is_empty:
+        return pl
+    x0, y0, x1, y1 = base.bounds
+    m = REG_SHIFT_H * H
+    win = shapely.box(x0 - m - 0.3 * H, y0 - 0.15 * H, x1 + m + 0.3 * H, y1 + 0.15 * H)
+    ink = g.intersection(win)
+    if ink.is_empty:
+        return pl
+    cx = pl.bx + pl.outer_width() / 2
+
+    def placed(k, dx):
+        q = Placement(pl.ch, 0.0, pl.by, pl.H, pl.w, pl.k * k, pl.run)
+        q.heavy, q.glyph = getattr(pl, "heavy", False), g
+        q.glyphs = getattr(pl, "glyphs", None)
+        q.bx = cx + dx - q.outer_width() / 2
+        return q
+
+    def score(q):
+        o = outline_of(q, style)
+        on = o.intersection(ink).area
+        return on - 1.5 * (o.area - on)
+
+    best = (score(pl), 1.0, 0.0)
+    for k in REG_WIDTHS:
+        for dx in np.linspace(-m, m, 13):
+            sc = score(placed(k, dx))
+            if sc > best[0]:
+                best = (sc, k, dx)
+    _, k, dx0 = best
+    step = 2 * m / 12
+    for dx in np.linspace(dx0 - step, dx0 + step, 5):
+        sc = score(placed(k, dx))
+        if sc > best[0]:
+            best = (sc, k, dx)
+    q = placed(best[1], best[2])
+    # the ink its strokes fit to: its own traced letter, pulled in by what the satin's pull
+    # allowance will add back (sewn, it is as wide as the logo's letter), and kept clear of
+    # the letters beside it (training rule 5: shorten the serif tips, keep the spacing)
+    o = outline_of(q, style)
+    parts = [p for p in (getattr(pl, "glyphs", None) or [g]) if not p.is_empty]
+    own = [p for p in parts if p.intersection(o).area >= 0.25 * p.area]
+    if not own:
+        own = [max(parts, key=lambda p: p.intersection(o).area)]
+    others = [p for p in parts if not any(p is r for r in own)]
+    pc = (rules or {}).get("pull_comp_mm", 0.2)
+    grow = min(0.5, pc) * min(1.0, max(pl.w, 0.22 * H) / 2.5)
+    fit_ink = unary_union(own)
+    if others:
+        near_o = [p for p in others if p.distance(o) < LETTER_GAP_MM + 0.3 * H]
+        if near_o:
+            fit_ink = fit_ink.difference(unary_union(near_o).buffer(LETTER_GAP_MM / 2 + grow))
+    q.fit_ink, q.fit_inset = fit_ink, grow
+    return q
+
+
+def fits_glyphs(style: str) -> bool:
+    """Retyped letters fitted to the traced ones: serif wordmarks, whose look is their font
+    (block letters already look like a plain logo's; fitted, small block text only gained
+    trims)."""
+    return bool(STYLES.get(style, {}).get("serifs"))
+
+
+def fit_to_glyph(col: dict | None, glyph, H: float, free=(False, False),
+                 inset: float = 0.0) -> dict | None:
+    """Move a retyped stroke onto the traced letter's own stroke, so the letter keeps the
+    logo's font: thick stems, thin arms, the swell of an S, the feet of its serifs. Each rung
+    of the column looks across the stroke for the piece of ink nearest it. The stroke's
+    middle follows the middle of that ink (smoothed: the built-in letter seldom sits exactly
+    on the traced one), and its rails follow the ink's edges. Where the ink runs on past the
+    reach (into another stroke: the stem under a T's bar, the arm beside an E's stem) that
+    side is unknown and taken from the rungs either side of it. A free end running on past
+    the traced stroke is cut back to it.
+    Training "Whole logo at hat size": the wordmark's own letter shapes, not a stand-in."""
+    if col is None or glyph is None or glyph.is_empty:
+        return col
+    left, right = np.asarray(col["left"], float), np.asarray(col["right"], float)
+    n = len(left)
+    if n < 3:
+        return col
+    c = (left + right) / 2.0
+    across = left - right
+    half = np.linalg.norm(across, axis=1) / 2.0
+    if np.any(half < 1e-6):
+        return col
+    u = across / (2.0 * half[:, None])
+    seg = np.linalg.norm(np.diff(c, axis=0), axis=1)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    total = cum[-1]
+    near = np.array([(free[0] and cum[i] < GLYPH_END_H * H)
+                     or (free[1] and total - cum[i] < GLYPH_END_H * H) for i in range(n)])
+    # (in mm the reach follows the letter's height too: a heavy logo's stems are often
+    # twice the width the built-in letter was given)
+    cap = np.maximum(np.where(near, GLYPH_REACH, GLYPH_BODY) * half,
+                     np.where(near, GLYPH_REACH_H, GLYPH_BODY_H) * H)
+    shift = np.maximum(GLYPH_SHIFT * half, GLYPH_SHIFT_H * H)
+    reach = cap + shift
+    t0 = np.full(n, np.nan)
+    t1 = np.full(n, np.nan)
+    ink = np.zeros(n, bool)
+    for i in range(n):
+        R = reach[i]
+        cut = glyph.intersection(LineString([c[i] - u[i] * R, c[i] + u[i] * R]))
+        best = None
+        for part in getattr(cut, "geoms", [cut]):
+            if part.is_empty or part.geom_type != "LineString" or part.length <= 0:
+                continue
+            ts = sorted(float((np.asarray(q) - c[i]) @ u[i]) for q in (part.coords[0], part.coords[-1]))
+            d = max(ts[0], -ts[1], 0.0)          # how far the ink is from the centre line
+            if best is None or d < best[0]:
+                best = (d, ts)
+        if best is None:
+            continue
+        ink[i] = True
+        if best[0] > shift[i]:
+            continue
+        t0[i], t1[i] = best[1]
+    # the stroke's middle: the middle of the ink, where the ink is this stroke alone (not
+    # running on into another one, not a serif foot), smoothed along the stroke
+    lone = (np.isfinite(t0) & (t1 < 0.98 * reach) & (-t0 < 0.98 * reach)
+            & (t1 - t0 < 2.0 * cap) & ~near)
+    idx = np.arange(n)
+    if lone.sum() < max(3, GLYPH_KEEP * n):
+        return col
+    mid = np.interp(idx, idx[lone], ((t0 + t1) / 2.0)[lone])
+    k = 4
+    pad = np.pad(mid, k, mode="edge")
+    mid = np.median(np.lib.stride_tricks.sliding_window_view(pad, 2 * k + 1), axis=1)
+    mid = np.clip(mid, -shift, shift)
+    lo = np.maximum(GLYPH_THIN * half, GLYPH_MIN_HALF)
+    # (each rail is set in from the ink's edge by what the pull allowance adds back when
+    # sewn: measured first, so a hairline thinner than twice that still steers the stroke)
+    a = t1 - mid - inset
+    b = mid - t0 - inset
+    a[~np.isfinite(a) | (a > cap)] = np.nan
+    b[~np.isfinite(b) | (b > cap)] = np.nan
+    a = np.maximum(a, lo)
+    b = np.maximum(b, lo)
+
+    def settle(v):
+        ok = np.isfinite(v)
+        if not ok.any():
+            return half.copy()
+        v = np.interp(idx, idx[ok], v[ok])
+        # a median of three takes out single-rung spikes (a corner of the traced outline)
+        # but keeps a serif foot, two or more rungs deep; then a light smoothing
+        m = v.copy()
+        m[1:-1] = np.median(np.vstack([v[:-2], v[1:-1], v[2:]]), axis=0)
+        m[1:-1] = 0.25 * m[:-2] + 0.5 * m[1:-1] + 0.25 * m[2:]
+        return m
+
+    a, b = settle(a), settle(b)
+    L, Rr = c + u * (mid + a)[:, None], c + u * (mid - b)[:, None]
+    # a free end that runs on past the traced stroke (no ink across it) is cut back
+    i0, i1 = 0, n - 1
+    if free[0]:
+        while i0 < n - 1 and not ink[i0]:
+            i0 += 1
+    if free[1]:
+        while i1 > i0 and not ink[i1]:
+            i1 -= 1
+    if i1 - i0 + 1 < 0.6 * n:
+        i0, i1 = 0, n - 1
+    return _finish(L[i0:i1 + 1], Rr[i0:i1 + 1])
+
+
 def _column(pts, width: float, start_cut=None, end_cut=None) -> dict | None:
     pts = np.asarray(pts, float)
     closed = len(pts) > 3 and np.linalg.norm(pts[0] - pts[-1]) < 1e-6
@@ -975,14 +1168,21 @@ def objects(pls: list[Placement], color: int, rules: dict, style: str = "block",
             chain.append((li, _as_line(pl)))
             continue
         flush()
+        if getattr(pl, "glyph", None) is not None and fits_glyphs(style):
+            pl = register(pl, style, rules)
         strokes = letter_strokes(pl, style, sew=True)
         # wide satin is split across the column when sewn (stitch.split_long), so letters
         # stay satin up to twice the longest stitch; only wider strokes become fill
         wide = pl.w > SPLIT_SATIN_MAX * rules.get("satin_max_mm", 7.0)
+        # retyped over a traced letter: the strokes take the letter's own shape
+        fit = getattr(pl, "glyph", None) is not None and fits_glyphs(style)
         cols = []
         for si, st in enumerate(strokes):
             seq = (group, li, si)
             col = column(st["pts"], pl.w, st["cut0"], st["cut1"], st.get("flares"))
+            if col and fit and not st.get("dot"):
+                col = fit_to_glyph(col, getattr(pl, "fit_ink", pl.glyph), pl.H,
+                                   st.get("push") or (False, False), getattr(pl, "fit_inset", 0.0))
             if not col:
                 continue
             if wide:
@@ -994,6 +1194,8 @@ def objects(pls: list[Placement], color: int, rules: dict, style: str = "block",
                  "spacing_width": float(pl.w),
                  "text_h": float(pl.H), "push": st.get("push"),
                  "joins": st.get("joins")}
+            if fit:
+                o["open_mm"] = FIT_OPEN_MM
             if text_style:
                 o.update(text_style)
             # The plan says where each stroke ends: at its far end, or (sewn out along its
@@ -1094,6 +1296,8 @@ def _as_narrow(pl: Placement) -> Placement:
     if abs(w - pl.w) < 1e-6:
         return pl
     q = Placement(pl.ch, 0.0, pl.by, pl.H, w, pl.k, pl.run)
+    q.glyph = getattr(pl, "glyph", None)
+    q.glyphs = getattr(pl, "glyphs", None)
     gw = GLYPHS[pl.ch]["width"]
     if gw > 0.05:
         inner = gw * pl.s * pl.k + pl.w - w
@@ -1307,6 +1511,8 @@ def place_on_glyphs(text: str, glyphs: list, style: str = "block",
         if gw > 0.05:
             k = float(np.clip((target - w) / (gw * s), 0.75, widest))
         pl = Placement(ch, 0.0, by, H, w, k, light)
+        pl.glyph = g                       # the traced letter, for fit_to_glyph
+        pl.glyphs = glyphs
         cx = (g.bounds[0] + g.bounds[2]) / 2
         pl.bx = cx - pl.outer_width() / 2
         pls.append(pl)
@@ -1563,6 +1769,17 @@ def fit_box(text: str, glyphs: list, style: str = "block", satin_max: float = 7.
     pls = place_on_glyphs(text, glyphs, style, satin_max)
     if pls is not None:
         return pls
+    pls = _fit_box(text, glyphs, style, satin_max)
+    if pls:
+        # (letters set across the row: each fits to the row's ink, which its reach keeps
+        # to its own traced letter)
+        ink = unary_union(glyphs)
+        for pl in pls:
+            pl.glyph, pl.glyphs = ink, list(glyphs)
+    return pls
+
+
+def _fit_box(text: str, glyphs: list, style: str, satin_max: float):
     x0 = min(g.bounds[0] for g in glyphs)
     x1 = max(g.bounds[2] for g in glyphs)
     top = min(g.bounds[1] for g in glyphs)

@@ -389,9 +389,19 @@ must change what the finished design looks like, shown in a before/after picture
     (1.0 mm on caps) or the shorter becomes a running line. Tried and dropped: leaving
     out lines whose centres are under 1.5 mm apart (it took the tower's own uprights out
     of the faithful drawing and didn't clear the bold one).
-12. Next candidates: the detailed original drawing at hat size (walls break into pieces),
-    the bold sticker border sewn into the letters at hat size, the lumpy dot in the
-    divider line, small serif text (MICROBIOLOGY) under 5 mm.
+12. A serif wordmark at hat size is sewn in the logo's OWN letters (Lauren on round 11:
+    "still not right" - "all of it"). **Built 12-15 (committed, not pushed):** each
+    retyped letter is moved and widened onto its traced letter, then every satin stroke
+    takes the traced stroke's middle and edges (thick stems, thin arms and hairlines, the
+    S's swell, square serif feet), less what the pull allowance adds back; letters keep
+    1 mm of fabric between them and no thread is sewn across it. Training "Whole logo at
+    hat size" rules 1-6 (weight, stress, serifs and letter widths make a font look like
+    itself). Serif wordmarks only: fitted small block text only gained trims.
+13. Next candidates: the building at hat size (one satin width for structure lines, a
+    window grid, the tower's own outline; the detailed original's walls still break into
+    pieces), MICROBIOLOGY enlarged to 4-4.5 mm (changes the layout: Lauren's call), the
+    bold sticker border sewn into the letters, the divider dot (it is a round 1.5 mm
+    satin dot; the preview draws it with its pull allowance, so it looks oval).
 
 ## Order of work
 

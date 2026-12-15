@@ -375,6 +375,10 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
     block_shapes = {id(o["shape"]) for o in objects if o.get("block") and o.get("shape") is not None}
     text_h = {id(o["shape"]): o["text_h"] for o in objects
               if o.get("text_h") and o.get("shape") is not None}
+    # (letters fitted to a logo's own letters keep a clear gap between them: a thread across
+    # it shows as a line joining two letters, so only a hop this short is sewn across)
+    open_max = {id(o["shape"]): o["open_mm"] for o in objects
+                if o.get("open_mm") is not None and o.get("shape") is not None}
     # (small ties on narrow parts and small letters: a 0.8 mm tie would show beside them)
     small_shapes = {id(o["shape"]) for o in objects if o.get("shape") is not None and (
         (o.get("text_h") and o["text_h"] < SMALL_TIE_TEXT_MM)
@@ -388,6 +392,7 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
     order_shapes, order_colors, order_thin, order_letter, order_of = [], [], [], [], {}
     order_block, order_inner, order_ids, order_h = [], [], [], []
     order_raw = []                                  # each piece's own shape, as given
+    order_open = []
     for n, (color_n, raw_segments) in enumerate(raw_blocks):
         for j, (_sg, shape) in enumerate(raw_segments):
             order_of[(n, j)] = len(order_shapes)
@@ -403,6 +408,7 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             order_thin.append(id(shape) in thin_shapes)
             order_letter.append(id(shape) in letter_shapes)
             order_h.append(text_h.get(id(shape)))
+            order_open.append(open_max.get(id(shape)))
             order_small.append(id(shape) in small_shapes)
             order_raw.append(shape)
             first_piece = id(shape) in stop_shapes and id(shape) not in stopped
@@ -497,6 +503,8 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             # (satin ends are sewn short for push and spread back once sewn: the gap that
             # shows is the drawn one, so the shortened ends don't count as open ground)
             allowed += 2.0 * push
+        if order_open[k] is not None and (k == 0 or order_open[k - 1] is not None):
+            allowed = min(allowed, order_open[k])
         if open_cells * cell > allowed:
             return None
         pts = [(minx + c * cell, miny + r * cell) for r, c in path]
@@ -528,6 +536,8 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             limit = BLOCK_OPEN_MM if blocky else ALWAYS_JOIN_MM
             if blocky or (order_letter[k] and not order_thin[k]):
                 limit += 2.0 * push              # (ends sewn short for push, as above)
+            if order_open[k] is not None and j > 0 and order_open[order_of[(n, j - 1)]] is not None:
+                limit = min(limit, order_open[k])
             short_ok = hop is not None and hop <= limit and not isinstance(sg, _NewLetter)
             # (a piece of a fill cut off from the rows before it: those rows are sewn, so
             # its own outline hides nothing)

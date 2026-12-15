@@ -4,9 +4,14 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-15 1245 (Lauren: "Yes, the look next" - round 11 built, not pushed)
+Last updated: 2026-12-15 1735 (Lauren: "all of it" - round 12 built, not pushed)
 
 ## Waiting on Lauren
+- [ ] 12-15: Lauren on round 11: "still not right" - "all of it". Round 12 built and
+      committed locally, not pushed: TENNESSEE at hat size is now sewn in the logo's own
+      letters (thick uprights, square feet, clear gaps, no threads between letters).
+      Waiting on her: does the lettering look right now; push it?; is it OK to make
+      MICROBIOLOGY bigger (4-4.5 mm) at hat size? Building is the next round.
 - Embroidery Legacy rounds 1-10 and the VP3 fix are pushed (12-15): run `start.bat` to
   update. They are sewing fixes (ties, underlay, pull, satin widths, appliqué order) that
   show in a sew-out more than on screen; a test sew-out of the Tennessee logo at hat size
