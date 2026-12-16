@@ -118,7 +118,11 @@ def run_points(line: LineString, rules: dict) -> list[tuple[float, float]]:
     return out
 
 
-def _outline_satin(route: list, widths: list, rules: dict):
+SOLID_STUB = 1.2           # a solid part of a line drawing (an arched window) is sewn from
+                           # this many widths long: a little block, as drawn
+
+
+def _outline_satin(route: list, widths: list, rules: dict, solid: bool = False):
     """The satin for the return pass of each edge of an outline web (see
     linenet.route_points). Each column runs from junction to junction along the cleaned-up
     centre line, at the width the line was drawn. Ends are carried past the junction so
@@ -197,8 +201,9 @@ def _outline_satin(route: list, widths: list, rules: dict):
             start_ext, end_ext = past(poly[0], w), past(poly[-1], w)
         loose = min(degree.get(tuple(np.round(poly[0], 3)), 1),
                     degree.get(tuple(np.round(poly[-1], 3)), 1)) <= 1
-        if loose and LineString(poly).length < 2.5 * w:
+        if loose and LineString(poly).length < (SOLID_STUB * w if solid else 2.5 * w):
             return None                 # a stub: as satin it would be a blob, not a line
+                                        # (a solid part of the drawing may be a block)
         # A line that turns a corner is one column per leg, each carried half a width past
         # the corner so the legs lap: a square corner, as drawn. One column bent round the
         # corner fans out into a rounded hump (Wilcom: lapped corners for 45-110 degrees).
@@ -1766,7 +1771,8 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
             pts = route_points(obj["route"], run_points,
                                dict(rules, run_stitch_mm=obj.get("stitch_mm") or rules.get("line_stitch_mm", 2.0)),
                                bean if obj.get("bold") else None,
-                               _outline_satin(obj["route"], widths, rules) if widths else None)
+                               _outline_satin(obj["route"], widths, rules, bool(obj.get("solid_parts")))
+                               if widths else None)
             segments = [pts] if len(pts) > 1 else []
             if widths:
                 # the ground each line really covers: its own satin, or a thread's width for

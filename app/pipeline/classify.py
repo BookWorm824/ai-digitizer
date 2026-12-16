@@ -984,6 +984,100 @@ def _web_weights(route: list, piece, least: float, bold: float,
     return out
 
 
+# In a web sewn as running lines, a part drawn clearly heavier than its lines is a solid
+# shape of the drawing, not a line: a tower's arched windows filled in black, the ground band
+# under a building. Sewn as one more line it vanishes (training "Building at hat size" N6-N7:
+# filled stays filled, a band stays a band). It is a satin of its own drawn width when it is
+# a dead end (a window hanging off a wall) or a long band.
+SOLID_RATIO = 1.35       # drawn at least this many times the web's own line width...
+SOLID_MIN_MM = 0.95      # ... and at least this wide (a satin needs room to show)
+SOLID_BAND_MM = 4.0      # a part with junctions at both ends counts from this long
+SOLID_MAX_RATIO = 2.0    # sewn no wider than this many line widths (bushes on a band)
+SOLID_GAP_MM = 0.6       # two solid parts side by side keep this gap (as window blocks do)
+
+
+def _solid_parts(route: list, piece, clear: float = CLEAR_MM) -> list | None:
+    """Weights for a running-stitch web: 0 (run) everywhere except its solid parts."""
+    widths = np.array([_line_width(seg, piece) for seg in route])
+    lengths = np.array([LineString(seg).length for seg in route])
+    ok = widths > 0
+    if not ok.any():
+        return None
+    order = np.argsort(widths[ok])
+    cum = np.cumsum(lengths[ok][order])
+    typical = float(widths[ok][order][int(np.searchsorted(cum, cum[-1] / 2.0))])
+    if typical <= 0:
+        return None
+    key = lambda p: (round(float(p[0]), 2), round(float(p[1]), 2))
+    edges = {}
+    for seg in route:
+        a, b = key(seg[0]), key(seg[-1])
+        if a != b:
+            edges[frozenset((a, b))] = True
+    deg = {}
+    for e in edges:
+        for n in e:
+            deg[n] = deg.get(n, 0) + 1
+    wide = [bool(w >= SOLID_RATIO * typical and w >= SOLID_MIN_MM and L >= 0.6)
+            for w, L in zip(widths, lengths)]
+    # where a solid part stands on a line (windows on a floor line), the cut across the line
+    # runs up through the part and the line measures wide: it is not a band there
+    is_spur = lambda seg: deg.get(key(seg[0]), 0) == 1 or deg.get(key(seg[-1]), 0) == 1
+    bases = set()
+    for seg, ok, L in zip(route, wide, lengths):
+        if ok and L >= 1.0 and is_spur(seg):
+            bases.update(n for n in (key(seg[0]), key(seg[-1])) if deg.get(n, 0) > 1)
+    wide = [ok and (is_spur(seg) or not ({key(seg[0]), key(seg[-1])} & bases))
+            for seg, ok in zip(route, wide)]
+    # a band is judged whole: its wide pieces joined end to end (a short piece between two
+    # junctions belongs to the band it is part of)
+    parent = {}
+
+    def find(n):
+        while parent.setdefault(n, n) != n:
+            n = parent[n]
+        return n
+    for seg, ok in zip(route, wide):
+        if ok:
+            parent[find(key(seg[0]))] = find(key(seg[-1]))
+    band_len, seen = {}, set()
+    for seg, ok, L in zip(route, wide, lengths):
+        e = frozenset((key(seg[0]), key(seg[-1])))
+        if ok and e not in seen:
+            seen.add(e)
+            r = find(key(seg[0]))
+            band_len[r] = band_len.get(r, 0.0) + float(L)
+    out = []
+    for seg, w, L, ok in zip(route, widths, lengths, wide):
+        spur = deg.get(key(seg[0]), 0) == 1 or deg.get(key(seg[-1]), 0) == 1
+        if ok and ((spur and L >= 1.0) or band_len.get(find(key(seg[0])), 0.0) >= SOLID_BAND_MM):
+            out.append(float(min(w, SOLID_MAX_RATIO * typical)))
+        else:
+            out.append(0.0)
+    if not any(out):
+        return None
+    # two solid parts side by side (twin arched windows) keep a gap between them, as two
+    # window blocks do; narrowed past what a satin needs, the part is a line again
+    lines = [LineString(seg) for seg in route]
+    mids = [substring(ln, 0.25 * ln.length, 0.75 * ln.length) for ln in lines]
+    for k, w in enumerate(out):
+        if w <= 0:
+            continue
+        for j, v in enumerate(out):
+            if v <= 0 or j == k or lines[j].equals(lines[k]):
+                continue
+            # (only parts running side by side: a band and the end of what stands on it
+            # meet at a junction, that is not crowding)
+            d = mids[k].distance(mids[j])
+            if d > 1e-6 and d < w / 2.0 + v / 2.0 + SOLID_GAP_MM:
+                w = min(w, d - SOLID_GAP_MM)   # (centre lines d apart: each d - gap wide)
+        out[k] = w if w >= 0.9 * SOLID_MIN_MM else 0.0
+    if not any(out):
+        return None
+    out = _uncrowd(route, out, clear)
+    return out if any(out) else None
+
+
 def _outer_heavier(route: list, piece, weights: list, widths) -> list:
     """Satin lines that run along the outside of the drawing (its silhouette) are sewn at
     least OUTER_LINE_MM wide. Only for a drawing that encloses something (an outline round
@@ -1656,6 +1750,10 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
                                        rules.get("drawn_line_mm"),
                                        detail_runs=design_mm <= DETAIL_RUNS_MAX_MM,
                                        clear=rules.get("line_gap_mm", CLEAR_MM))
+                if not weights:
+                    weights = _solid_parts(route, piece, rules.get("line_gap_mm", CLEAR_MM))
+                    if weights:
+                        o["solid_parts"] = True    # (short solid blocks are kept: windows)
                 if weights:
                     o["satin_w"] = weights
             objects.append(o)
@@ -2042,6 +2140,7 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
     _match_mirrors(objects, bounds)
     _match_mirror_lines(objects, bounds, rules.get("satin_net_min_mm", 1.3))
     _same_weight_rows(objects)
+    dropped += _thin_bars(objects)
     _fit_fills_to_lines(objects, order)
 
     if debug_dir is not None and objects:
@@ -2146,6 +2245,60 @@ DETAIL_LEN_MM = 3.0       # in a detailed drawing, lines shorter than this are r
 DETAIL_RUNS_MAX_MM = 120.0 # ... on designs up to about 4.7 in (on a full back they are satin)
 DETAIL_RUN_FROM_MM = 0.95 # ... when it was redrawn whole (lines this wide), not rebuilt
 SAME_WEIGHT_TOL = 0.3    # lines drawn within this share of each other's width are "alike"
+
+
+BAR_GAP_MM = 0.5     # small blocks in a row closer than this run together into one patch...
+BAR_CLEAR_MM = 1.0   # ... so only every so many are kept, this far apart, from the middle out
+
+
+def _thin_bars(objects: list) -> int:
+    """A row of narrow bars packed closer than thread can keep apart (the bars of a door
+    at cap size) sews as one dark patch. Keep the middle one and every bar that still stands
+    BAR_CLEAR_MM clear of the last, working out symmetrically (training "Building at hat
+    size" N6: bars kept = (clear width - 1 mm) / (bar + 1 mm)). Returns how many were left
+    out."""
+    blocks = [k for k, o in enumerate(objects) if o["kind"] == "satin" and o.get("block")]
+    if len(blocks) < 3:
+        return 0
+    box = {k: objects[k]["outline"].bounds for k in blocks}
+    drop = set()
+    for ax in (0, 1):                     # 0: a row across (bars standing up), 1: a column
+        lo, hi = (0, 2) if ax == 0 else (1, 3)
+        olo, ohi = (1, 3) if ax == 0 else (0, 2)
+        rows = []
+        for k in sorted((k for k in blocks if k not in drop), key=lambda k: box[k][lo]):
+            b = box[k]
+            for cur in rows:
+                p = box[cur[-1]]
+                over = min(b[ohi], p[ohi]) - max(b[olo], p[olo])
+                same = abs((b[hi] - b[lo]) - (p[hi] - p[lo])) <= 0.25
+                if (0.0 <= b[lo] - p[hi] < BAR_GAP_MM
+                        and objects[k]["color"] == objects[cur[-1]]["color"]
+                        and over >= 0.7 * min(b[ohi] - b[olo], p[ohi] - p[olo]) and same):
+                    cur.append(k)
+                    break
+            else:
+                rows.append([k])
+        for row in rows:
+            if len(row) < 3:
+                continue
+            centres = [(box[k][lo] + box[k][hi]) / 2.0 for k in row]
+            width = float(np.median([box[k][hi] - box[k][lo] for k in row]))
+            pitch = float(np.median(np.diff(centres)))
+            if pitch <= 0:
+                continue
+            step = max(1, int(math.ceil((BAR_CLEAR_MM + width) / pitch - 1e-9)))
+            if step <= 1:
+                continue
+            mid = (len(row) - 1) / 2.0
+            keep = {i for i in range(len(row)) if abs(i - mid) % step < 1e-9} if mid == int(mid) \
+                else {i for i in range(len(row)) if abs(abs(i - mid) - step / 2.0) % step < 1e-9}
+            if not keep:
+                keep = {int(round(mid))}
+            drop.update(k for i, k in enumerate(row) if i not in keep)
+    for k in sorted(drop, reverse=True):
+        del objects[k]
+    return len(drop)
 
 
 def _same_weight_rows(objects: list) -> None:

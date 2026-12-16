@@ -133,6 +133,10 @@ def straighten(nodes: np.ndarray, edges: list[dict], axes: list[float],
     for e in edges:
         # centre lines from a skeleton are noisier than outlines: allow a little more before
         # calling an edge a curve (still under one thread width)
+        stairs = geometry.stairs(e["pts"])
+        if stairs is not None:
+            e["pts"], e["straight"] = stairs, False       # an upright wall with a small step
+            continue
         pieces = geometry.fit(e["pts"], False, tol=LINE_TOL_MM)
         e["straight"] = len(pieces) == 1 and pieces[0]["kind"] == "line"
         arc = None if e["straight"] else _circle_arc(e["pts"])
@@ -146,6 +150,7 @@ def straighten(nodes: np.ndarray, edges: list[dict], axes: list[float],
                                                      snap_max_deg=AXIS_DEG))
     if info and info.get("circles"):
         nodes = _round_rings(nodes, edges, info["circles"])
+    nodes = _through_lines(nodes, edges)
     nodes, twin, mid = symmetrize(nodes)
     if twin is not None:
         _mirror_edges(edges, twin, mid)
@@ -192,6 +197,107 @@ def straighten(nodes: np.ndarray, edges: list[dict], axes: list[float],
             t = np.linspace(0.0, 1.0, len(p))[:, None]
             e["pts"] = p + (1 - t) * (a - p[0]) + t * (b - p[-1])
     return nodes
+
+
+THROUGH_DEG = 145.0      # two lines meeting at a junction this nearly straight on...
+THROUGH_MOVE_MM = 0.3     # ... with the junction this far off their line: it slides onto it
+THROUGH_MAX_MM = 0.8      # ... up to this far off: the line goes straight past, the branch
+                          # that dragged the junction joins it with a short tie
+
+
+def _through_lines(nodes: np.ndarray, edges: list[dict]) -> np.ndarray:
+    """Keep a wall straight where something hangs off it. A skeleton's junction is pulled
+    towards whatever branches off there: a tower's top line dips into a V down to the clock
+    that touches it, a floor line sags into a smile under two arched windows. A level or
+    upright line running on through junctions (each with a branch of its own) is drawn
+    straight from its two far ends; a junction a little off the line slides onto it, one
+    further off (the clock's top) stays where its branch needs it and is tied to the line."""
+    nodes = [np.asarray(p, float) for p in nodes]
+    adj = {}
+    for k, e in enumerate(edges):
+        if e["a"] != e["b"]:
+            adj.setdefault(e["a"], []).append(k)
+            adj.setdefault(e["b"], []).append(k)
+
+    def far(k, n):
+        e = edges[k]
+        return e["b"] if e["a"] == n else e["a"]
+
+    def direction(k, n):
+        d = nodes[far(k, n)] - nodes[n]
+        return d / max(float(np.hypot(*d)), 1e-9)
+
+    def onward(n, k):
+        """The edge that carries on straight through junction n after edge k, if any."""
+        if len(adj.get(n, ())) < 3:
+            return None
+        back = -direction(k, n)
+        best = None
+        for k2 in adj[n]:
+            if k2 == k:
+                continue
+            c = float(np.dot(back, direction(k2, n)))
+            if c >= math.cos(math.radians(180.0 - THROUGH_DEG)) and (best is None or c > best[0]):
+                best = (c, k2)
+        return None if best is None else best[1]
+
+    used = set()
+    for k0 in range(len(edges)):
+        if k0 in used or edges[k0]["a"] == edges[k0]["b"]:
+            continue
+        # grow a chain both ways through junctions where the line carries straight on
+        chain, ends = [k0], [edges[k0]["a"], edges[k0]["b"]]
+        for side in (0, 1):
+            n, k = ends[side], k0
+            while True:
+                k2 = onward(n, k)
+                if k2 is None or k2 in chain or k2 in used:
+                    break
+                chain.insert(0, k2) if side == 0 else chain.append(k2)
+                n, k = far(k2, n), k2
+            ends[side] = n
+        if len(chain) < 2 or ends[0] == ends[1]:
+            continue
+        p, q = nodes[ends[0]], nodes[ends[1]]
+        d = q - p
+        span = float(np.hypot(*d))
+        ang = math.degrees(math.atan2(abs(d[1]), abs(d[0])))
+        if span < 2.0 or not (ang <= AXIS_LONG_DEG or ang >= 90.0 - AXIS_LONG_DEG):
+            continue
+        u = d / span
+        off = lambda pt: float(abs(u[0] * (pt[1] - p[1]) - u[1] * (pt[0] - p[0])))
+        if max(off(pt) for k in chain for pt in edges[k]["pts"]) > THROUGH_MAX_MM:
+            continue
+        # the junctions inside the chain, in order
+        inner, n = [], ends[0]
+        for k in chain:
+            n = far(k, n)
+            inner.append(n)
+        inner = inner[:-1]
+        if not inner:
+            continue
+        used.update(chain)
+        for n in inner:
+            dist = off(nodes[n])
+            if dist < 1e-3:
+                continue
+            proj = p + u * float(np.dot(nodes[n] - p, u))
+            if dist <= THROUGH_MOVE_MM:
+                nodes[n] = proj
+                continue
+            # the line passes by on its own new junction; the branch keeps its own
+            m = len(nodes)
+            nodes.append(proj)
+            for k in chain:
+                e = edges[k]
+                if e["a"] == n:
+                    e["a"] = m
+                elif e["b"] == n:
+                    e["b"] = m
+            edges.append({"a": m, "b": n, "pts": np.vstack([proj, nodes[n]]), "straight": True})
+        for k in chain:
+            edges[k]["straight"] = True
+    return np.asarray(nodes, float)
 
 
 RING_BAND_MM = 1.5        # a line this close outside a round opening is the ring around it

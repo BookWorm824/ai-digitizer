@@ -397,11 +397,22 @@ must change what the finished design looks like, shown in a before/after picture
     1 mm of fabric between them and no thread is sewn across it. Training "Whole logo at
     hat size" rules 1-6 (weight, stress, serifs and letter widths make a font look like
     itself). Serif wordmarks only: fitted small block text only gained trims.
-13. Next candidates: the building at hat size (one satin width for structure lines, a
-    window grid, the tower's own outline; the detailed original's walls still break into
-    pieces), MICROBIOLOGY enlarged to 4-4.5 mm (changes the layout: Lauren's call), the
-    bold sticker border sewn into the letters, the divider dot (it is a round 1.5 mm
-    satin dot; the preview draws it with its pull allowance, so it looks oval).
+13. A line-art building at hat size keeps its drawing's look (Lauren: "Yes, the
+    building"). **Built 12-15 (committed, not pushed):** training "Building at hat size"
+    (rules N1-N9). Walls with a small step stay upright with a square step
+    (`geometry.stairs`; the tower tops had turned into points); a level or upright line
+    runs straight past a junction something hangs off (`linenet._through_lines`: the V
+    down to the clock, the sag under the arched windows); parts drawn solid in a running
+    web stay solid (`classify._solid_parts`: arched windows as satin blocks with a gap,
+    the ground band as a satin band); door bars packed too close are thinned to what
+    thread can keep apart (`_thin_bars`: one central bar); the preview draws a stitch sewn
+    2-4 times over as wide as it sews (a bean shows 0.6-0.8 mm, N1), so lines no longer
+    look half their weight on screen.
+14. Next candidates: the detailed original drawing at hat size (still a jumble: needs
+    simplifying into a line drawing first), MICROBIOLOGY enlarged to 4-4.5 mm (layout
+    change: Lauren's call), round clock (the small ring sews as an octagon: shorter
+    stitches on tight curves), tree edges (lobes round off in the fill: an edge run, N8),
+    the left wall behind the tree, the bold sticker border.
 
 ## Order of work
 

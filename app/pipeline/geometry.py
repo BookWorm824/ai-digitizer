@@ -173,9 +173,96 @@ def _chord_dev(span: np.ndarray) -> float:
     return float(np.max(np.abs(d[0] * (span[:, 1] - p[1]) - d[1] * (span[:, 0] - p[0])) / L))
 
 
+STAIR_LEAN_DEG = (3.0, 25.0)  # a line leaning this far off level/upright may be a stepped wall
+STAIR_RUN_MM = 1.0        # ... made of straight runs at least this long (shorter: a
+                          # slanting letter stroke traced a little unevenly, not a wall)
+STAIR_JOG_MM = (0.12, 0.8)  # ... each stepping across by this much
+STAIR_TOL_MM = 0.15       # ... the runs level within this (centre lines are noisy)
+STAIR_CORNER_MM = 0.3   # ... a step's own corner reaching this far along the wall
+STAIR_GAIN = 0.45         # ... and fitting this much better than one leaning line
+
+
+def stairs(pts) -> np.ndarray | None:
+    """An upright (or level) wall drawn with a small step in it, as a tower's corner set
+    back half a millimetre: as one leaning line it turns a square tower into a pointed one.
+    Returns the wall as straight upright runs joined by square steps (2 or 3 runs), or None
+    for a real slanting line or a curve."""
+    pts = np.asarray(pts, float)
+    if len(pts) < 8:
+        return None
+    if len(pts) > 60:                            # (plenty to find a step; keeps it quick)
+        pts = pts[np.unique(np.round(np.linspace(0, len(pts) - 1, 60)).astype(int))]
+    d = pts[-1] - pts[0]
+    L = float(np.hypot(*d))
+    if L < 2 * STAIR_RUN_MM + 0.3:
+        return None
+    ang = math.degrees(math.atan2(abs(d[1]), abs(d[0])))
+    upright = ang >= 45.0
+    lean = 90.0 - ang if upright else ang
+    if not STAIR_LEAN_DEG[0] <= lean <= STAIR_LEAN_DEG[1]:
+        return None
+    ax = 1 if upright else 0                     # coordinate along the wall
+    s, p = pts[:, ax], pts[:, 1 - ax]
+    sgn = 1.0 if s[-1] >= s[0] else -1.0
+    if np.any(np.diff(s) * sgn < -0.15):         # doubles back: not a wall
+        return None
+    # one leaning line, for comparison
+    u = d / L
+    line_off = np.abs(u[0] * (pts[:, 1] - pts[0, 1]) - u[1] * (pts[:, 0] - pts[0, 0]))
+    line_rms = float(np.sqrt(np.mean(line_off ** 2)))
+    n = len(pts)
+    best = None
+    for k in (2, 3):
+        cands = ([(i,) for i in range(2, n - 2)] if k == 2 else
+                 [(i, j) for i in range(2, n - 4) for j in range(i + 2, n - 2)])
+        for cut in cands:
+            bounds = (0,) + cut + (n,)
+            runs = [(bounds[q], bounds[q + 1]) for q in range(k)]
+            if any(abs(s[b - 1] - s[a]) < STAIR_RUN_MM for a, b in runs):
+                continue
+            levels = [float(np.median(p[a:b])) for a, b in runs]
+            jogs = [abs(levels[q + 1] - levels[q]) for q in range(k - 1)]
+            if not all(STAIR_JOG_MM[0] <= j <= STAIR_JOG_MM[1] for j in jogs):
+                continue
+            # (a step is often drawn as a little 45-degree corner: points within
+            # STAIR_CORNER_MM of a step are part of the step, not of either run)
+            cuts_s = [float((s[c - 1] + s[c]) / 2.0) for c in cut]
+            res = []
+            for q, (a, b) in enumerate(runs):
+                near = np.zeros(b - a, bool)
+                for cs_ in cuts_s:
+                    near |= np.abs(s[a:b] - cs_) < STAIR_CORNER_MM
+                if (~near).sum() < 2:
+                    break
+                res.append((p[a:b] - levels[q])[~near])
+            if len(res) < k:
+                continue
+            res = np.concatenate(res)
+            worst, rms = float(np.abs(res).max()), float(np.sqrt(np.mean(res ** 2)))
+            if worst > STAIR_TOL_MM or rms > STAIR_GAIN * line_rms:
+                continue
+            if best is None or rms < best[0]:
+                best = (rms, runs, levels)
+        if best is not None:
+            break
+    if best is None:
+        return None
+    _rms, runs, levels = best
+    out = []
+    for q, (a, b) in enumerate(runs):
+        s0 = float(s[0]) if q == 0 else float((s[a - 1] + s[a]) / 2.0)
+        s1 = float(s[-1]) if q == len(runs) - 1 else float((s[b - 1] + s[b]) / 2.0)
+        for sv in (s0, s1):
+            pt = [0.0, 0.0]
+            pt[ax], pt[1 - ax] = sv, levels[q]
+            out.append(pt)
+    return np.asarray(out, float)
+
+
+
 # ------------------------------------------------------------------------------- fitting
 
-def fit(coords, closed: bool, tol: float = TOL_MM) -> list[dict]:
+def fit(coords, closed: bool, tol: float = TOL_MM, stairs_ok: bool = True) -> list[dict]:
     """Fit a ring (closed) or a line (open) as a list of pieces, each
     {"kind": "line" | "curve", "pts": array}. Consecutive pieces share their end points."""
     pts = np.asarray(coords, float)
@@ -191,19 +278,22 @@ def fit(coords, closed: bool, tol: float = TOL_MM) -> list[dict]:
     n = len(sm)
     if closed:
         if not cs:
-            spans = [np.vstack([sm, sm[:1]])]
-            kinds = None
+            idxs = [np.concatenate([np.arange(n), [0]])]
         else:
-            spans = []
-            for a, b in zip(cs, cs[1:] + [cs[0] + n]):
-                idx = np.arange(a, b + 1) % n
-                spans.append(sm[idx])
+            idxs = [np.arange(a, b + 1) % n for a, b in zip(cs, cs[1:] + [cs[0] + n])]
     else:
         cuts = [0] + cs + [n - 1]
-        spans = [sm[a:b + 1] for a, b in zip(cuts, cuts[1:]) if b > a]
+        idxs = [np.arange(a, b + 1) for a, b in zip(cuts, cuts[1:]) if b > a]
     pieces = []
-    for span in spans:
+    for idx in idxs:
+        span = sm[idx]
         if len(span) < 2:
+            continue
+        # (smoothing turns a small step in an upright wall into one leaning line or a wobble)
+        st = stairs(raw[idx]) if stairs_ok else None
+        if st is not None:
+            pieces.extend({"kind": "line", "pts": st[i:i + 2]} for i in range(len(st) - 1)
+                          if np.linalg.norm(st[i + 1] - st[i]) > 1e-6)
             continue
         line = _straight(span, tol)
         if line is not None:

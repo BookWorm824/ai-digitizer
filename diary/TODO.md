@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-15 1735 (Lauren: "all of it" - round 12 built, not pushed)
+Last updated: 2026-12-15 1930 (Lauren asked why satin instead of plain stitch on the building)
 
 ## Waiting on Lauren
 - [ ] 12-15: Lauren on round 11: "still not right" - "all of it". Round 12 built and
@@ -12,6 +12,16 @@ Last updated: 2026-12-15 1735 (Lauren: "all of it" - round 12 built, not pushed)
       letters (thick uprights, square feet, clear gaps, no threads between letters).
       Waiting on her: does the lettering look right now; push it?; is it OK to make
       MICROBIOLOGY bigger (4-4.5 mm) at hat size? Building is the next round.
+      12-15 1745: Lauren "Yes, the building" - round 13 (building at hat size) built and
+      committed locally, not pushed: square tower tops, straight lines, solid arched
+      windows, door with one bar, ground band, lines drawn as heavy as they sew.
+      Waiting on her: does the building look right now; push rounds 11-13?; next: the
+      detailed original drawing at hat size, or the clock/trees?
+      12-15 1930: Lauren: "why are you doing satin instead of just stitch". Answered: the
+      building's lines are plain stitch (sewn 4 times over); satin only where the drawing
+      is filled in solid (windows, arched windows, door bar, ground band), too narrow for
+      fill at hat size. Waiting on her: keep that, or plain stitch everywhere (outlined
+      windows, ground as a line)?
 - Embroidery Legacy rounds 1-10 and the VP3 fix are pushed (12-15): run `start.bat` to
   update. They are sewing fixes (ties, underlay, pull, satin widths, appliqué order) that
   show in a sew-out more than on screen; a test sew-out of the Tennessee logo at hat size

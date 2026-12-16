@@ -90,6 +90,11 @@ def _thread_light(dx: float, dy: float) -> float:
 
 
 THREAD_MM = 0.32
+# A stitch sewn again in the same two holes (a double run, a bean, a bold run) does not lie
+# as one thread: the passes bunch side by side. Training "Building at hat size" rule N1: a
+# 3-pass bean shows 0.6-0.8 mm wide. Each extra pass is drawn this share of a thread wider.
+PASS_WIDEN = 0.45
+PASS_MAX = 4
 
 
 def render_preview(plan: dict, px_per_mm: float = 10.0, fabric_rgb=(238, 236, 230)) -> np.ndarray:
@@ -110,22 +115,40 @@ def render_preview(plan: dict, px_per_mm: float = 10.0, fabric_rgb=(238, 236, 23
     # drawn stitch by stitch (or in runs of stitches) lands on the thread sewn just before
     # it, which streaks satin columns and draws dark lines across fills that aren't there.
     drawn = []
+    # how many times each stitch is sewn in the same place (per thread color)
+    q = max(1e-9, 0.08 * ppm)
+    passes = {}
+    keys = {}
+    for bi, block in enumerate(plan["blocks"]):
+        for si, seg in enumerate(block["segments"]):
+            pts = np.round(np.asarray(to_px(seg), float) / q).astype(np.int64)
+            ks = []
+            for a, b in zip(pts[:-1], pts[1:]):
+                key = (tuple(block["rgb"]),) + tuple(sorted(((int(a[0]), int(a[1])), (int(b[0]), int(b[1])))))
+                passes[key] = passes.get(key, 0) + 1
+                ks.append(key)
+            keys[(bi, si)] = ks
+
+    def width_of(key, base):
+        n = min(PASS_MAX, passes.get(key, 1))
+        return max(1, int(round(base * (1.0 + PASS_WIDEN * (n - 1)))))
     # Appliqué fabric is a flat piece of cloth laid when its stop is reached: it covers
     # what was sewn before it (its own outline too) and the rest sews on top.
     fabric_pieces = plan.get("applique") or []
-    for block in plan["blocks"]:
+    for bi, block in enumerate(plan["blocks"]):
         if block.get("fabric") and fabric_pieces:
             drawn.append((None, [fabric_pieces[n] for n in block["fabric"] if n < len(fabric_pieces)]))
         rgb = np.array(block["rgb"], dtype=float)
         shade = tuple(int(v) for v in (rgb * 0.45 * 0.7 + np.array(fabric_rgb) * 0.3)[::-1])
-        for seg in block["segments"]:
+        for si, seg in enumerate(block["segments"]):
             px = np.round(to_px(seg)).astype(np.int32)
-            pairs = [((int(a[0]), int(a[1])), (int(b[0]), int(b[1])))
-                     for a, b in zip(px[:-1], px[1:])
+            ks = keys[(bi, si)]
+            pairs = [((int(a[0]), int(a[1])), (int(b[0]), int(b[1])), key)
+                     for a, b, key in zip(px[:-1], px[1:], ks)
                      if (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 >= (0.05 * ppm) ** 2]
-            for pa, pb in pairs:
+            for pa, pb, key in pairs:
                 cv2.line(img, (pa[0] + off, pa[1] + off), (pb[0] + off, pb[1] + off), shade,
-                         lw, cv2.LINE_AA)
+                         width_of(key, lw), cv2.LINE_AA)
             drawn.append((rgb, pairs))
     for rgb, pairs in drawn:
         if rgb is None:
@@ -146,12 +169,12 @@ def render_preview(plan: dict, px_per_mm: float = 10.0, fabric_rgb=(238, 236, 23
         # the sheen is a share of the thread's own brightness: black thread has little, and a
         # bright streak down every black stitch made solid black fills look hatched
         sheen_part = 0.08 + 0.22 * float(rgb.mean()) / 255.0
-        for pa, pb in pairs:
+        for pa, pb, key in pairs:
             lit = _thread_light(pb[0] - pa[0], pb[1] - pa[1])
             cv2.line(img, pa, pb, tuple(int(min(255, v)) for v in (rgb * 0.84 * lit)[::-1]),
-                     lw, cv2.LINE_AA)
+                     width_of(key, lw), cv2.LINE_AA)
             cv2.line(img, pa, pb, tuple(int(min(255, v)) for v in (rgb * lit)[::-1]),
-                     core, cv2.LINE_AA)
+                     width_of(key, core), cv2.LINE_AA)
             hi = rgb * lit * 1.1 + (255 - rgb * lit * 1.1) * sheen_part
             cv2.line(img, pa, pb, tuple(int(min(255, v)) for v in hi[::-1]), sheen,
                      cv2.LINE_AA)
