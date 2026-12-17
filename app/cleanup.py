@@ -121,6 +121,9 @@ def run_cleanup(data: bytes, job_dir: Path, *, fit: tuple, fabric_id: str, use_a
     if info["ai"] and info["ai"].get("fine_detail_risk") == "high" and len(versions) > 1:
         tip = ("This picture has a lot of fine detail that thread can't show. "
                "Simplified or Bold will sew best.")
+    if img.get("backdrop_removed"):
+        left = "We left out the photo behind your design."
+        tip = f"{left} {tip}" if tip else left
     return {
         "versions": [_public(v) for v in versions],
         "default": _pick_default(versions, _preferred(

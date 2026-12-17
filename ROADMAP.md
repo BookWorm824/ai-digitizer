@@ -408,7 +408,20 @@ must change what the finished design looks like, shown in a before/after picture
     thread can keep apart (`_thin_bars`: one central bar); the preview draws a stitch sewn
     2-4 times over as wide as it sews (a bean shows 0.6-0.8 mm, N1), so lines no longer
     look half their weight on screen.
-14. Next candidates: the detailed original drawing at hat size (still a jumble: needs
+14. A logo set on a photo (Lauren's cougar "L" on a faded picture of the field, 12-17:
+    "Yes, fix that next"). **Built 12-17 (committed, not pushed):** training "Logo on a
+    photo" (N1-N26). `intake.photo_backdrop`: the backdrop's colours are learnt from the
+    picture's edge; what joins up with the edge in those colours is backdrop, what stands
+    out and stays clear of the edge is the logo (white inside it kept; a grainy gap showing
+    the photo left out). Only a confident answer counts (logo 3-85% of the picture, the
+    rest really backdrop, the logo standing out all round); then the picture is treated as
+    a cut-out logo, so the AI never sees the banners, the no-AI version has no photo, and
+    no background words are read. The analysis keeps background words apart from the
+    design's; the redraw rules say to leave a photo or scene out and add no other text; a
+    change that asks to leave something out may drop words without a false warning; the
+    clean-up step says "We left out the photo behind your design."
+15. Next candidates: heavy wobbly black outlines and the mouth on the cougar at 3.5 in,
+    the detailed original drawing at hat size (still a jumble: needs
     simplifying into a line drawing first), MICROBIOLOGY enlarged to 4-4.5 mm (layout
     change: Lauren's call), round clock (the small ring sews as an octagon: shorter
     stitches on tight curves), tree edges (lobes round off in the fill: an edge run, N8),

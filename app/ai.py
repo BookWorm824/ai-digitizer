@@ -332,12 +332,14 @@ ANALYSIS_SCHEMA = {
         "subject_type": {"type": "string", "enum": ["logo", "cartoon", "text", "photo", "other"]},
         "key_elements": {"type": "array", "items": {"type": "string"}},
         "text": {"type": "array", "items": {"type": "string"}},
+        "background_text": {"type": "array", "items": {"type": "string"}},
+        "on_photo": {"type": "boolean"},
         "color_count": {"type": "integer"},
         "fine_detail_risk": {"type": "string", "enum": ["low", "medium", "high"]},
         "smallest_text_height_pct": {"type": "integer"},
     },
-    "required": ["subject_type", "key_elements", "text", "color_count", "fine_detail_risk",
-                 "smallest_text_height_pct"],
+    "required": ["subject_type", "key_elements", "text", "background_text", "on_photo",
+                 "color_count", "fine_detail_risk", "smallest_text_height_pct"],
     "additionalProperties": False,
 }
 
@@ -349,16 +351,28 @@ TEXT_SCHEMA = {
 }
 
 READ_TEXT_PROMPT = (
-    "List every piece of text that appears in this picture, exactly as written, character "
+    "List every piece of text that is part of the design itself, exactly as written, character "
     "for character, including capitals and punctuation. One entry per separate line or block "
-    "of text, in reading order. If there is no text, return an empty list. Do not correct "
-    "spelling and do not guess at text that is not there.")
+    "of text, in reading order. Leave out words that are only in a photo or scene behind the "
+    "design (signs, banners, scoreboards, shirts, screens, buildings). If there is no text, "
+    "return an empty list. Do not correct spelling and do not guess at text that is not there.")
+
+# Words in a photo behind a logo are faded or blurred, partly hidden behind the logo, tilted
+# with the photo, on banners, scoreboards or screens, or cut off by the picture's edge
+# ("Logo on a photo" notes N23-N25).
+BACKGROUND_TEXT_PROMPT = (
+    "words that are only in a photo or scene behind the design, not part of it: faded or "
+    "blurred, partly hidden behind the design, tilted with the photo, on signs, banners, "
+    "scoreboards or screens, or cut off by the picture's edge. Empty if none.")
 
 ANALYZE_PROMPT = (
     "This picture is going to be turned into machine embroidery. Describe it:\n"
     "- subject_type: logo, cartoon, text (mostly lettering), photo, or other.\n"
     "- key_elements: the few things that must stay recognizable, most important first.\n"
     "- text: " + READ_TEXT_PROMPT + "\n"
+    "- background_text: " + BACKGROUND_TEXT_PROMPT + "\n"
+    "- on_photo: true if the design is shown on top of a photo or scene (a field, a room, a "
+    "shirt, a sign) instead of a plain background.\n"
     "- color_count: how many distinct flat colors the design really uses, not counting the "
     "background.\n"
     "- fine_detail_risk: low, medium or high: how much of the design is thin lines, tiny "

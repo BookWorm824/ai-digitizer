@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-15 1930 (Lauren asked why satin instead of plain stitch on the building)
+Last updated: 2026-12-17 (round 14, logos on a photo, built)
 
 ## Waiting on Lauren
 - [ ] 12-15: Lauren on round 11: "still not right" - "all of it". Round 12 built and
@@ -22,6 +22,16 @@ Last updated: 2026-12-15 1930 (Lauren asked why satin instead of plain stitch on
       is filled in solid (windows, arched windows, door bar, ground band), too narrow for
       fill at hat size. Waiting on her: keep that, or plain stitch everywhere (outlined
       windows, ground as a line)?
+      12-17: Lauren sent a new logo (green "L" with a yellow cougar head, on a photo of a
+      field; 341x236 px) and said "try this". Done in the app at 3.5 in: the AI copied the
+      banners/scoreboard behind it ("LECA", "GUEST 25"); after "drop the background" it
+      sewed recognisably (13,386 st, 40 trims) but the mouth/teeth are a jumble and the
+      app gave false text warnings. Waiting on her: fix logos-on-a-photo next? (Satin
+      question still open.)
+      12-17: Lauren "Yes, fix that next" - round 14 built, committed locally, not pushed:
+      the photo behind a logo is left out first (AI versions clean, no-AI has no photo, no
+      false text warnings). Waiting on her: next the cougar's heavy outlines and mouth?;
+      push rounds 11-14?; satin question.
 - Embroidery Legacy rounds 1-10 and the VP3 fix are pushed (12-15): run `start.bat` to
   update. They are sewing fixes (ties, underlay, pull, satin widths, appliqué order) that
   show in a sew-out more than on screen; a test sew-out of the Tennessee logo at hat size

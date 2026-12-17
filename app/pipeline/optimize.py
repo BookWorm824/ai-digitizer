@@ -50,7 +50,10 @@ RULES_TEXT = ("Rules: flat solid colors only, no gradients, shadows, textures or
               "(window panes, bricks) into a few simple solid shapes.\n"
               "Leave at least 1 mm of space between separate shapes and inside letters.\n"
               "{text_rule}\n"
-              "Plain white background. Keep the subject, pose and layout recognizable. Center it.\n"
+              "Plain white background. Draw only the design itself: if it is shown on a photo "
+              "or scene (a field, banners, signs, scoreboards, people, buildings, trees, sky, a "
+              "shirt), leave all of that out. Keep the subject, pose and layout recognizable. "
+              "Center it.\n"
               "{size_rule}")
 
 
@@ -75,7 +78,8 @@ def _text_rule(text: list[str], min_text_mm: float) -> str:
         return "Do not add any text or lettering."
     quoted = " / ".join(f'"{t}"' for t in text)
     return (f"Keep text exactly as written: {quoted}, at least {min_text_mm:g} mm tall. "
-            "Do not change, add or drop any letter.")
+            "Do not change, add or drop any letter. These are the only words in the design: "
+            "add no other text.")
 
 
 def build_prompt(variant: dict, ctx: dict) -> str:
@@ -117,17 +121,33 @@ def _words(strings: list[str]) -> list[str]:
                   if w)
 
 
-def check_text(png: bytes, expected: list[str]) -> dict | None:
+# A change asking for something to be left out may take words with it: that isn't a mistake.
+LEAVE_OUT = re.compile(r"\b(drop|remove|delete|leave out|take out|get rid|without|only|no more|"
+                       r"erase|lose|cut out)\b", re.I)
+
+
+def check_text(png: bytes, expected: list[str], may_drop: bool = False) -> dict | None:
     """Compare the text in a redrawn picture with the original's. Returns None when it
-    matches (or can't be checked), else what was expected and what was found."""
+    matches (or can't be checked), else what was expected and what was found. With may_drop
+    (the user asked for something to be left out), words left out are fine; changed or added
+    ones are not."""
     if not expected:
         return None
     try:
         found = ai.read_text(png)
     except ai.AIUnavailable:
         return None
-    if _words(found) == _words(expected):
+    have, want = _words(found), _words(expected)
+    if have == want:
         return None
+    if may_drop:
+        rest = list(want)
+        for w in have:
+            if w not in rest:
+                break
+            rest.remove(w)
+        else:
+            return None
     return {"expected": expected, "found": found}
 
 
@@ -156,7 +176,8 @@ def make_versions(src_png: bytes, ctx: dict, attempt: int = 0) -> tuple[list[dic
 def tweak(version_png: bytes, change: str, ctx: dict, attempt: int = 0) -> dict:
     """The user's plain-words change, applied to the version they chose. Raises AIUnavailable."""
     png = ai.redraw(version_png, tweak_prompt(change, ctx), attempt=attempt)
-    return {"png": png, "text_warning": check_text(png, ctx.get("text") or [])}
+    return {"png": png, "text_warning": check_text(png, ctx.get("text") or [],
+                                                   may_drop=bool(LEAVE_OUT.search(change)))}
 
 
 def _shape_mask(png: bytes) -> np.ndarray:
