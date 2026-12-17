@@ -422,15 +422,17 @@ def _split_at_corners(center: np.ndarray, med_half: float) -> list[tuple[int, in
             for q in range(len(edges) - 1)]
 
 
-def columns(piece: Polygon) -> list[dict]:
+def columns(piece: Polygon, ink: bool = False) -> list[dict]:
     """Satin columns along the centre lines of a narrow shape. Each is
-    {"center", "half", "left", "right": Nx2 / N arrays (mm), "outline": Polygon}."""
+    {"center", "half", "left", "right": Nx2 / N arrays (mm), "outline": Polygon}.
+    With `ink` (bold outlines drawn by hand, see "drawn ink" below) strokes run on round a joint's
+    bend and every stroke end stops just under the stroke it meets."""
     sk = _skeleton(piece)
     if sk is None:
         return []
     paths, ends, dt, to_mm = sk
     out = []
-    for path in _join_paths(paths, max_turn=JOIN_STRAIGHT_DEG):
+    for path in _join_paths(paths, max_turn=INK_JOIN_DEG if ink else JOIN_STRAIGHT_DEG):
         if len(path) < 4:
             continue
         free_end = (tuple(path[0]) in ends, tuple(path[-1]) in ends)
@@ -502,7 +504,7 @@ def columns(piece: Polygon) -> list[dict]:
             out.append({"center": c, "half": h, "left": left, "right": right,
                         "outline": column_outline(c, h, left, right), "push": push,
                         "tips": tips})
-    return _end_under_through(out)
+    return _ends_under(out) if ink else _end_under_through(out)
 
 
 TIP_MAX_WIDTH_MM = 1.3   # a satin end narrower than this, where the shape goes on to a point,
@@ -592,7 +594,91 @@ def _end_under_through(cols: list) -> list:
     return cols
 
 
-def try_satin(piece: Polygon, rules: dict, drop_hairlines: bool = False) -> list[dict] | None:
+# ---- drawn ink: the bold black outlines of a mascot or cartoon, drawn by hand with a line
+# that swells, thins to a point and runs into solid black (an open mouth, a brow). Sewn as
+# even lines down the middle it loses all of that: the cheek stripes, the dark of the mouth,
+# the shape of the teeth. Training session "Mascot outlines" (12-17): colours first, then
+# the black as satin on top, following the drawn width (satin from about 1 mm, best from
+# 1.5; under 1 mm a run); wide black is a fill (satin stays under 6-7 mm); where strokes
+# meet they overlap a little (0.2-0.8 mm) instead of every end reaching the middle; and the
+# whole outline is one path with its travel buried under the satin (sequence.web_order).
+INK_VARY = 1.6            # the line's width varies at least this much (thick tenth / thin tenth)
+INK_TUCK_MM = 0.5         # a stroke ending at another reaches this far under its edge
+INK_JOIN_DEG = 80.0       # at a joint the two strokes bending least into each other run on
+INK_MASS_WIDTHS = 2.3     # a part this many line widths across is solid black, not a line ...
+INK_MASS_MIN_MM = 3.5     # ... and at least this wide ...
+INK_MASS_MM2 = 8.0        # ... and this big: it is filled
+INK_SCRAP_MM2 = 15.0      # a scrap between a solid part and its lines, up to this big, joins the solid
+INK_MASS_TUCK_MM = 0.4    # the fill reaches this far under the lines that run into it
+INK_LINES_SHARE = 0.5     # the lines are at least this much of the color's shape (the rest
+                          # is solid, wider than a satin can be); less, and it is an area
+                          # with holes in it (a banner with its letters cut out)
+
+
+def ink_width(lines):
+    """(median, thin tenth, thick tenth) of drawn lines' width in mm, measured along their
+    centre lines, or None."""
+    w = []
+    for piece in polygons_of(lines):
+        sk = _skeleton(piece, prune_hairlines=False) if piece.area >= 1.0 else None
+        if sk is not None:
+            paths, _ends, dt, _to_mm = sk
+            w += [2.0 * dt[y, x] / SKEL_PPM for pth in paths for y, x in pth]
+    if len(w) < 8:
+        return None
+    lo, med, hi = np.percentile(w, [10, 50, 90])
+    return float(med), float(lo), float(hi)
+
+
+def ink_masses(piece: Polygon, line_mm: float) -> list:
+    """The solid parts of a piece of drawn ink: wider than its lines by INK_MASS_WIDTHS."""
+    r = max(INK_MASS_MIN_MM, INK_MASS_WIDTHS * line_mm) / 2.0
+    core = piece.buffer(-r, quad_segs=4)
+    if core.is_empty:
+        return []
+    blobs = core.buffer(r * 1.05, quad_segs=4).intersection(piece)
+    return [b for b in polygons_of(blobs.buffer(0)) if b.area >= INK_MASS_MM2]
+
+
+def _ends_under(cols: list) -> list:
+    """Drawn ink: where strokes meet, one runs through on top and every other stroke stops
+    INK_TUCK_MM under its edge, the longest strokes on top. Ends that all reach the middle
+    of a joint stack a layer of satin each (a knot, and a hole in the fabric)."""
+    if len(cols) < 2:
+        return cols
+    length = [float(np.linalg.norm(np.diff(c["center"], axis=0), axis=1).sum()) for c in cols]
+    kept, above = {}, []
+    for k in sorted(range(len(cols)), key=lambda i: -length[i]):
+        col = cols[k]
+        c, h = col["center"], col["half"]
+        ring = dist(c[0], c[-1]) < 2 * SATIN_STEP_MM
+        if above and not ring:
+            deep = unary_union(above).buffer(-INK_TUCK_MM)
+            if not deep.is_empty:
+                inside = shapely.contains_xy(deep, c[:, 0], c[:, 1])
+                a, b = 0, len(c)
+                while a < b and inside[a]:
+                    a += 1
+                while b > a and inside[b - 1]:
+                    b -= 1
+                if b - a < 4:
+                    continue                     # all of it lies under longer strokes
+                if (a, b) != (0, len(c)):
+                    p0, p1 = col.get("push") or (False, False)
+                    col["push"] = (p0 and a == 0, p1 and b == len(c))
+                    t0, t1 = col.get("tips") or (None, None)
+                    col["tips"] = (t0 if a == 0 else None, t1 if b == len(c) else None)
+                    col.update(center=c[a:b], half=h[a:b], left=col["left"][a:b],
+                               right=col["right"][a:b])
+                    col["outline"] = column_outline(col["center"], col["half"], col["left"],
+                                                    col["right"])
+        above.append(col["outline"])
+        kept[k] = col
+    return [kept[k] for k in sorted(kept)]
+
+
+def try_satin(piece: Polygon, rules: dict, drop_hairlines: bool = False,
+              ink: bool = False) -> list[dict] | None:
     """Satin columns for a narrow shape, or None if columns wouldn't reproduce it well.
     With `drop_hairlines`, hair-thin parts (the serifs of small letters) don't count against
     it: at small sizes digitizers drop hairline serifs rather than stitch them (rule 5)."""
@@ -605,7 +691,7 @@ def try_satin(piece: Polygon, rules: dict, drop_hairlines: bool = False) -> list
         if not core.is_empty and core.area > 0.6 * piece.area:
             target = core
     cols = []
-    for c in columns(piece):
+    for c in columns(piece, ink):
         length = float(np.linalg.norm(np.diff(c["center"], axis=0), axis=1).sum())
         width = 2 * float(np.median(c["half"]))
         if width > rules["satin_max_mm"] * 1.1:
@@ -613,7 +699,8 @@ def try_satin(piece: Polygon, rules: dict, drop_hairlines: bool = False) -> list
         # Not columns: stubs where arms meet, hair-thin spurs, and wedges or lenses whose
         # width keeps changing. Real columns nearby cover the first two; a shape made of the
         # third fails the coverage test below and is filled instead.
-        even = np.percentile(c["half"], 25) >= 0.6 * np.median(c["half"])
+        # (drawn ink swells and thins by design: its strokes keep their drawn width)
+        even = ink or np.percentile(c["half"], 25) >= 0.6 * np.median(c["half"])
         if length >= 1.2 * width and width >= 0.6 * rules["satin_min_mm"] and even:
             cols.append(c)
     if not cols:
@@ -1612,6 +1699,29 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
     line_colors = {c for c, polys in shapes.items()
                    if any(len(q.interiors) >= NETWORK_HOLES and typical_width(q) < NETWORK_MAX_MM
                           for q in polys)}
+    # colors drawn as bold ink of varying width round other colors (a mascot's outlines):
+    # every narrow part of them is sewn in its drawn shape (sew_ink)
+    ink_colors = {}
+    if use_satin and not rules.get("knockdown", False) and not rules.get("drawn_line_mm"):
+        for c in shapes:
+            for q in shapes[c]:
+                if len(q.interiors) < NETWORK_HOLES:
+                    continue
+                lines = q
+                if not q.buffer(-satin_half).is_empty:
+                    # (solid black wider than a satin can be is filled; the rest are its lines)
+                    wide = q.buffer(-satin_half).buffer(satin_half * 1.02).intersection(q)
+                    lines = q.difference(wide.buffer(0.05))
+                    if lines.area < INK_LINES_SHARE * q.area:
+                        continue
+                wd = ink_width(lines)
+                if not wd or wd[0] < rules.get("satin_net_min_mm", 1.3) or wd[2] < INK_VARY * wd[1]:
+                    continue
+                hull = Polygon(q.exterior)
+                others = sum(p.intersection(hull).area for c2, ps in shapes.items() if c2 != c
+                             for p in ps if p.intersects(hull))
+                if others > OUTLINE_FILLS_SHARE * max(hull.area - q.area, 1e-9):
+                    ink_colors[c] = max(ink_colors.get(c, 0.0), wd[0])
     textures = _foliage(shapes, plan)
     rows = text_rows(shapes, order, rules)
     inside = vec.get("inside_color")
@@ -1629,6 +1739,7 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
                     del rows[k]
 
     objects, dropped = [], 0
+    web_ids = iter(range(1, 1 << 30))
 
     later_of: dict = {}
 
@@ -1759,10 +1870,48 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
             objects.append(o)
         return True
 
-    def sew_narrow(part, color, alone=True, blobs_done=False):
+    def sew_ink(part, color) -> bool:
+        """A narrow part of a color drawn as bold ink, in its drawn shape: the solid black
+        parts filled, every line a satin as wide as it was drawn. False for what is sewn
+        the usual way."""
+        line = ink_colors[color]
+        start = len(objects)
+        if typical_width(part) < 0.75 * rules.get("satin_net_min_mm", 1.3):
+            return False                  # a hairline: a run, as before
+        if not part.interiors and (_dot(part, rules["satin_max_mm"]) or _block(part)):
+            return False                  # a dot or a small block (a pupil, a nostril)
+        masses = ink_masses(part, line)
+        rest = polygons_of(part.difference(unary_union(masses).buffer(0.05))) if masses else [part]
+        made = [(piece, try_satin(piece, rules, ink=True) if piece.area >= 2.0 else None)
+                for piece in rest if piece.area >= min_area]
+        # scraps left between a solid part and the lines (no line of their own) are part of
+        # the solid: filled with it
+        solid = list(masses)
+        for piece, cols in list(made):
+            if cols is None and (typical_width(piece) >= BLOCK_MIN_MM or (
+                    piece.area < INK_SCRAP_MM2 and any(piece.distance(m) < 0.2 for m in masses))):
+                solid.append(piece.buffer(0.1))
+                made.remove((piece, cols))
+        for m in polygons_of(unary_union(solid).buffer(0)) if solid else []:
+            for q in polygons_of(m.buffer(INK_MASS_TUCK_MM).intersection(part)):
+                add_fill(q, color)
+        for piece, cols in made:
+            if cols:
+                add_satin(cols, color)
+            else:
+                sew_narrow(piece, color, alone=False, blobs_done=True, ink=False)
+        web = next(web_ids)
+        for o in objects[start:]:
+            if o["kind"] in ("fill", "satin"):
+                o["web"] = web             # sewn as one connected piece (sequence.web_order)
+        return True
+
+    def sew_narrow(part, color, alone=True, blobs_done=False, ink=True):
         """A part that is narrow all over: satin if it is a real column, bean lines if it is
         thin or a web of outlines, otherwise a fill."""
         nonlocal dropped
+        if ink and color in ink_colors and sew_ink(part, color):
+            return
         blobs = [] if blobs_done else _web_blobs(part)
         if blobs:
             # a web of outlines with solid masses joined to it (a tree touching a building, a
@@ -1896,6 +2045,12 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
         if st == "omit":
             dropped += 1
             return True
+        if (st in ("satin", "fill", "run", "bean") and color in ink_colors
+                and len(poly.interiors) >= NETWORK_HOLES):
+            # A drawing's bold outlines: one answer for the whole web can't say what its
+            # lines, its solid parts and its joints each need. The app's own way sews them
+            # as drawn and as one path (sew_ink).
+            return False
         if st in ("run", "bean"):
             return bool(add_network(poly, color, bold=(st == "bean")) or add_lines(poly, color))
         if st == "texture":
@@ -2100,6 +2255,8 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
             core = core.intersection(poly)
             rest = poly.difference(core.buffer(0.05))
             arms = []
+            ink = color in ink_colors          # drawn outlines running into solid black
+            first = len(objects)
             edge = core.buffer(0.15)
             for piece in polygons_of(rest):
                 # Corner trimmings and edge slivers hug the area along much of their outline;
@@ -2118,13 +2275,15 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
                 wp = typical_width(piece)
                 lines = wp < satin_min or (len(piece.interiors) >= NETWORK_HOLES
                                            and wp < NETWORK_MAX_MM)
-                if (joins >= 2 or piece.interiors) and not lines:
+                if (joins >= 2 or piece.interiors) and not lines and not ink:
                     cols = try_satin(piece, rules) if use_satin else None
                     if not cols or len(cols) > 1:
                         continue
                 arms.append(piece)
             # the area is everything that isn't a real arm (corner trimmings stay with it)
             core = poly.difference(unary_union(arms).buffer(0.05)) if arms else poly
+            if ink and arms:                   # the solid reaches a little under its lines
+                core = core.buffer(INK_MASS_TUCK_MM).intersection(poly)
             for part in polygons_of(core.buffer(0)):
                 if part.area >= min_area:
                     add_fill(part, color)
@@ -2132,6 +2291,13 @@ def run(vec: dict, rules: dict, debug_dir: Path | None = None,
                     dropped += 1
             for piece in arms:
                 sew_narrow(piece, color, alone=False)
+            if ink and arms:                   # solid and lines: one connected piece of sewing
+                web = next(web_ids)
+                for o in objects[first:]:
+                    if o.get("web"):
+                        o["web"] = web
+                    elif o["kind"] == "fill":
+                        o["web"] = web
 
     bounds = vec.get("bounds") or unary_union(
         [q for layer in vec["layers"] for q in layer["polys"]]).bounds

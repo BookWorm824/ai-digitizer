@@ -18,6 +18,7 @@ Put the stitched objects into sewing order and turn them into the final thread p
 
 from __future__ import annotations
 
+import heapq
 import math
 from pathlib import Path
 
@@ -168,9 +169,13 @@ def _late_outlines(objects: list, colors: list, any_order: bool = False) -> dict
         rings = [Polygon(g.exterior) for g in geoms if g.geom_type == "Polygon"]
         if not rings:
             continue
+        # (the solid lies inside the ring, most of it: a long outline of another color that
+        # merely passes over a short line is not surrounded by it)
         inside = [q for q in solids if q["color"] != o["color"]
                   and (any_order or turn.get(q["color"], 0) > turn.get(o["color"], 0))
-                  and any(r.contains(q["shape"].representative_point()) for r in rings)]
+                  and any(r.contains(q["shape"].representative_point())
+                          and r.intersection(q["shape"]).area >= 0.5 * q["shape"].area
+                          for r in rings)]
         if inside and sum(q["shape"].area for q in inside) >= 0.2 * sum(r.area for r in rings):
             out[id(o)] = o
     return out
@@ -231,6 +236,125 @@ def _nearest_first(group: list, pos, ends: dict | None = None):
         if ends is not None and o.get("src") is not None:
             ends[o["src"]] = (segs[0][0], segs[-1][-1])
         pos = segs[-1][-1]
+    return out, pos
+
+
+WEB_TOUCH_MM = 0.3        # parts of a web closer than this are joined
+WEB_ROUTE_MAX_MM = 150.0  # hidden travel inside one web is looked for this far ...
+WEB_DETOUR = 4.0          # ... and may go this many times round
+WEB_PAD_MM = 25.0         # ... within this much room around the straight line
+WEB_END_MM = 1.0          # a line's end this close to another line runs into it
+WEB_TRUNKS = 40           # the biggest lines tried as the trunk
+WEB_TOP_MM = 2.0          # travel may cross this much of the web's own sewn lines (leaving
+                          # the line just finished, at a joint: black thread on black satin)
+
+
+def web_order(objs: list, pos, ends: dict | None = None):
+    """The parts of one web of drawn outlines (classify: drawn ink) in an order that needs
+    hardly a trim. One line is the trunk, sewn last. Every other line hangs off a line one
+    of its ends runs into, and is sewn before it, ending against it: that line then covers
+    the end, and the thread goes on to the next part along lines not yet sewn, which cover
+    it too (a digitizer's travel run under the satin). The trunk is the line the most of
+    the web can hang off this way. Solid parts and patches are sewn just before the first
+    line that runs onto them. Returns the same as _nearest_first."""
+    cols = [o for o in objs if o["kind"] == "satin"]
+    solids = [o for o in objs if o["kind"] != "satin"]
+    if not cols:
+        return _nearest_first(objs, pos, ends)
+    n = len(cols)
+    grown = [o["shape"].buffer(WEB_TOUCH_MM) for o in cols]
+    tree = STRtree(grown)
+    adj: dict = {i: set() for i in range(n)}
+    for i in range(n):
+        for j in tree.query(cols[i]["shape"]):
+            j = int(j)
+            if j != i and grown[j].intersects(cols[i]["shape"]):
+                adj[i].add(j)
+                adj[j].add(i)
+    size = [o["shape"].area for o in cols]
+    # where a line can stop: the end of its stitches, sewn one way or the other
+    stops = [[Point(o["segments"][-1][-1])] + ([Point(o["alt"][-1][-1])] if o.get("alt") else [])
+             for o in cols]
+    # j can hang off i: one of j's ends runs into i (a stem into a bar; not the bar's
+    # middle against the stem's end, which would leave the thread out in the open)
+    into: dict = {i: [j for j in adj[i]
+                      if any(cols[i]["shape"].distance(e) <= WEB_END_MM for e in stops[j])]
+                  for i in range(n)}
+
+    def hung(root, taken):
+        got, todo = {root}, [root]
+        while todo:
+            for j in into[todo.pop()]:
+                if j not in got and j not in taken:
+                    got.add(j)
+                    todo.append(j)
+        return got
+
+    parent: dict = {}
+    kids: dict = {i: [] for i in range(n)}
+    roots = []
+    while len(parent) < n:
+        free = sorted((i for i in range(n) if i not in parent), key=lambda i: -size[i])
+        root = max(free[:WEB_TRUNKS], key=lambda i: (len(hung(i, parent)), size[i]))
+        parent[root] = None
+        roots.append(root)
+        heap = [(-size[root], root)]
+        while heap:
+            _, i = heapq.heappop(heap)
+            for j in sorted(into[i], key=lambda j: -size[j]):
+                if j not in parent:
+                    parent[j] = i
+                    kids[i].append(j)
+                    heapq.heappush(heap, (-size[j], j))
+    on: dict = {i: [] for i in range(n)}             # column -> solids it runs onto
+    loose = []
+    for s in solids:
+        near = [int(j) for j in tree.query(s["shape"]) if grown[int(j)].intersects(s["shape"])]
+        for j in near:
+            on[j].append(s)
+        if not near:
+            loose.append(s)
+    out = []
+    laid: set = set()
+
+    def lay(o, segs):
+        nonlocal pos
+        out.extend((sg, o.get("shape")) for sg in segs)
+        if ends is not None and o.get("src") is not None:
+            ends[o["src"]] = (segs[0][0], segs[-1][-1])
+        pos = segs[-1][-1]
+
+    def away(i):
+        return 0.0 if pos is None else cols[i]["shape"].distance(Point(pos))
+
+    part, pos = _nearest_first(loose, pos, ends)
+    out.extend(part)
+    for root in reversed(roots):                     # the main trunk's tree last
+        stack = [root]
+        while stack:
+            i = stack[-1]
+            todo = [j for j in kids[i] if j not in laid]
+            if todo:
+                stack.append(min(todo, key=away))    # the nearest branch next
+                continue
+            stack.pop()
+            under = [s for s in on[i] if id(s) not in laid]
+            laid.update(id(s) for s in under)
+            part, pos = _nearest_first(under, pos, ends)
+            out.extend(part)
+            o = cols[i]
+            segs, alt = o["segments"], o.get("alt")
+            if alt:
+                if parent[i] is not None:
+                    to = cols[parent[i]]["shape"]
+                    d0, d1 = to.distance(Point(segs[-1][-1])), to.distance(Point(alt[-1][-1]))
+                    if d1 < d0 - 0.5 or (abs(d1 - d0) <= 0.5 and pos is not None
+                                         and dist(pos, alt[0][0]) < dist(pos, segs[0][0])):
+                        segs = alt
+                elif pos is not None and dist(pos, alt[0][0]) < dist(pos, segs[0][0]):
+                    segs = alt
+            lay(o, segs)
+            laid.add(i)
     return out, pos
 
 
@@ -310,7 +434,8 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
         segs.extend(part)
         for kind in KIND_ORDER:
             mine = [o for o in group if o["color"] == color and o["kind"] == kind
-                    and not o.get("sew_last") and not o.get("sew_first")]
+                    and not o.get("sew_last") and not o.get("sew_first")
+                    and o.get("web") is None]
             # lettering is sewn in its own order: letter by letter, left to right, each
             # letter's strokes as the font planned them (research rule 36)
             lettered = sorted((o for o in mine if o.get("seq") is not None),
@@ -335,6 +460,17 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
                 pos = o["segments"][-1][-1]
             part, pos = _nearest_first([o for o in mine if o.get("seq") is None], pos, ends)
             segs.extend(part)
+            if kind == "fill":
+                # webs of drawn outlines: each as one connected piece, after this color's
+                # areas and before its other columns and lines
+                webs: dict = {}
+                for o in group:
+                    if (o["color"] == color and o.get("web") is not None
+                            and not o.get("sew_last") and not o.get("sew_first")):
+                        webs.setdefault(o["web"], []).append(o)
+                for web in sorted(webs.values(), key=lambda w: -sum(o["shape"].area for o in w)):
+                    part, pos = web_order(web, pos, ends)
+                    segs.extend(part)
         # rings and round borders: after everything of their color that crosses them, in
         # the same turn of the color (no extra color change)
         part, pos = _nearest_first([o for o in group if o["color"] == color
@@ -373,6 +509,8 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
                          o.get("seq") is not None
                          or (o.get("text_row") is not None and o["kind"] in ("satin", "fill")))}
     block_shapes = {id(o["shape"]) for o in objects if o.get("block") and o.get("shape") is not None}
+    web_of = {id(o["shape"]): o["web"] for o in objects
+              if o.get("web") is not None and o.get("shape") is not None}
     text_h = {id(o["shape"]): o["text_h"] for o in objects
               if o.get("text_h") and o.get("shape") is not None}
     # (letters fitted to a logo's own letters keep a clear gap between them: a thread across
@@ -393,6 +531,9 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
     order_block, order_inner, order_ids, order_h = [], [], [], []
     order_raw = []                                  # each piece's own shape, as given
     order_open = []
+    order_web = []
+    order_solid = []
+    solid_shapes = {id(o["shape"]) for o in objects if o["kind"] == "fill" and o.get("shape") is not None}
     for n, (color_n, raw_segments) in enumerate(raw_blocks):
         for j, (_sg, shape) in enumerate(raw_segments):
             order_of[(n, j)] = len(order_shapes)
@@ -409,6 +550,8 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             order_letter.append(id(shape) in letter_shapes)
             order_h.append(text_h.get(id(shape)))
             order_open.append(open_max.get(id(shape)))
+            order_web.append(web_of.get(id(shape)))
+            order_solid.append(id(shape) in solid_shapes)
             order_small.append(id(shape) in small_shapes)
             order_raw.append(shape)
             first_piece = id(shape) in stop_shapes and id(shape) not in stopped
@@ -452,15 +595,19 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
 
     push = float(rules.get("push_comp_mm", 0.0))
 
-    def hidden_route(p, q, k, color, skip=None):
+    def hidden_route(p, q, k, color, skip=None, far=False):
         """A travel path from p to q that stays under stitching sewn later (Ink/Stitch's
         "underpath" idea, our own code): the cheapest route on a fine grid where covered
         ground is cheap and open ground very dear. Accepted only if at most 1 mm of it is
         uncovered and it isn't a long detour."""
         straight = dist(p, q)
-        if straight > ROUTE_MAX_MM:
+        # (inside one web of outlines the thread may walk a long way along lines not yet
+        # sewn: they cover it, and a trim there is a loose end in the middle of a face)
+        if straight > (WEB_ROUTE_MAX_MM if far else ROUTE_MAX_MM):
             return None
-        box = LineString([p, q]).buffer(ROUTE_PAD_MM, cap_style=3).envelope
+        # (... and round a bend of them, so it is given more room to look in)
+        pad = min(WEB_PAD_MM, max(ROUTE_PAD_MM, straight)) if far else ROUTE_PAD_MM
+        box = LineString([p, q]).buffer(pad, cap_style=3).envelope
         later = covers(k, color, box, skip)
         if not later:
             return None
@@ -480,6 +627,29 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
                 hole = np.round((np.asarray(ring.coords)[:, :2] - [minx, miny]) / cell).astype(np.int32)
                 cv2.fillPoly(mask, [hole], 0)
         cost = np.where(mask > 0, 1.0, 60.0)
+        top = None
+        if far:
+            # (a long walk keeps to the middle of the lines that will cover it: along their
+            # very edge it can peek out beside them)
+            core = cv2.erode(mask, np.ones((3, 3), np.uint8), iterations=1)
+            cost = np.where((mask > 0) & (core == 0), 4.0, cost)
+            # The web's own stitching, already sewn, in the same thread: a solid part takes
+            # a travel stitch without a trace (it sinks into the fill); across a finished
+            # line only a step or two at a joint.
+            sunk, top = np.zeros((h, w), np.uint8), np.zeros((h, w), np.uint8)
+            for kk in tree.query(box):
+                kk = indexed[int(kk)][0]
+                g = order_raw[kk]
+                if kk >= k or order_web[kk] != order_web[k] or g is None or not g.intersects(box):
+                    continue
+                for poly in getattr(g, "geoms", [g]):
+                    if poly.geom_type == "Polygon":
+                        ext = np.round((np.asarray(poly.exterior.coords)[:, :2] - [minx, miny]) / cell).astype(np.int32)
+                        cv2.fillPoly(sunk if order_solid[kk] else top, [ext], 1)
+            sunk[mask > 0] = 0
+            top[(mask > 0) | (sunk > 0)] = 0
+            cost = np.where(sunk > 0, 2.0, np.where(top > 0, 15.0, cost))
+            mask = np.where(sunk > 0, 1, mask).astype(np.uint8)
         a = (min(h - 1, max(0, int(round((p[1] - miny) / cell)))), min(w - 1, max(0, int(round((p[0] - minx) / cell)))))
         b = (min(h - 1, max(0, int(round((q[1] - miny) / cell)))), min(w - 1, max(0, int(round((q[0] - minx) / cell)))))
         try:
@@ -488,6 +658,11 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             return None
         path = np.asarray(path)
         open_cells = int(sum(1 for r, c in path if mask[r, c] == 0))
+        if top is not None:
+            on_top = int(sum(1 for r, c in path if top[r, c]))
+            if on_top * cell > WEB_TOP_MM:
+                return None
+            open_cells -= on_top
         # Only satin lettering may be reached by a connector longer than an ordinary short
         # hop: letters in a word are joined at their closest points, not trimmed. (Between
         # thin running-stitch letters a connector is as heavy as the letters' own lines
@@ -509,7 +684,7 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
             return None
         pts = [(minx + c * cell, miny + r * cell) for r, c in path]
         line = LineString([p] + pts + [q]).simplify(cell)
-        if line.length > 2.5 * straight + 4.0:
+        if line.length > (WEB_DETOUR * straight + 10.0 if far else 2.5 * straight + 4.0):
             return None
         coords = list(line.coords)
         out = []
@@ -549,7 +724,9 @@ def run(stitched: dict, palette: list, rules: dict, order: list | None = None,
                 ends_k[-1][1] = k
                 continue
             # (a thin running-stitch letter is never reached by travel: see _NewLetter)
-            route = (hidden_route(joined[-1][-1], sg[0], k, color, skip)
+            same_web = (j > 0 and order_web[k] is not None
+                        and order_web[order_of[(n, j - 1)]] == order_web[k])
+            route = (hidden_route(joined[-1][-1], sg[0], k, color, skip, far=same_web)
                      if hop is not None and not (isinstance(sg, _NewLetter) and order_thin[k])
                      else None)
             if route is not None:

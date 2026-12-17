@@ -4,7 +4,7 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-17 (round 14, logos on a photo, built)
+Last updated: 2026-12-17 evening (round 15, mascot outlines, built)
 
 ## Waiting on Lauren
 - [ ] 12-15: Lauren on round 11: "still not right" - "all of it". Round 12 built and
@@ -32,6 +32,14 @@ Last updated: 2026-12-17 (round 14, logos on a photo, built)
       the photo behind a logo is left out first (AI versions clean, no-AI has no photo, no
       false text warnings). Waiting on her: next the cougar's heavy outlines and mouth?;
       push rounds 11-14?; satin question.
+      12-17 evening: Lauren (now on Claude Fable): "improve the program". Taken as a go
+      on the next round, not as a push. Round 15 built, committed locally, not pushed: a
+      mascot's bold outlines are sewn as they were drawn (lines of their drawn width,
+      solid black filled, clean joints, one connected path). Cougar at 3.5 in in the app:
+      38 trims -> 12, "Ready to sew". Also fixed: the thread-colour limit getting stuck
+      low (her green L turning black). Picture: `sew-out test/Mascot outlines - before
+      and now.png`. Waiting on her: does the cougar look right now; push rounds 11-15?;
+      satin question; next round (see ROADMAP 16).
 - Embroidery Legacy rounds 1-10 and the VP3 fix are pushed (12-15): run `start.bat` to
   update. They are sewing fixes (ties, underlay, pull, satin widths, appliqué order) that
   show in a sew-out more than on screen; a test sew-out of the Tennessee logo at hat size

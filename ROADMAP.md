@@ -420,8 +420,22 @@ must change what the finished design looks like, shown in a before/after picture
     design's; the redraw rules say to leave a photo or scene out and add no other text; a
     change that asks to leave something out may drop words without a false warning; the
     clean-up step says "We left out the photo behind your design."
-15. Next candidates: heavy wobbly black outlines and the mouth on the cougar at 3.5 in,
-    the detailed original drawing at hat size (still a jumble: needs
+15. A mascot's bold outlines sewn as they were drawn (Lauren 12-17: "improve the
+    program"; the cougar at 3.5 in). **Built 12-17 (committed, not pushed):** training
+    "Mascot outlines" (O1-O9; articles and help pages, the YouTube transcript tool was
+    broken). A colour drawn as bold lines of varying width round other colours' areas
+    ("drawn ink": line at least 1.3 mm, thick parts 1.6x the thin parts) is no longer
+    sewn as even centre lines or as satin pieces that all reach the middle of a joint:
+    solid black is filled, every line is a satin of its drawn width, a stroke stops
+    0.5 mm under the stroke it meets, and the whole outline is one web walked branch by
+    branch to a trunk with the travel hidden under lines not sewn yet
+    (`classify.sew_ink`, `_ends_under`, `sequence.web_order`). ChatGPT's plan no longer
+    overrides it. The colour limit on the Stitches step is no longer lowered to the
+    number of colours a design happened to use.
+16. Next candidates: mascots at hat size and at 10 in (still the old way: the lines are
+    under 1.3 mm at hat size; a pile 11 layers deep at 10 in), white specks from thin
+    white slivers in an AI redraw, white teeth and eyes left as bare fabric on a light
+    shirt, the detailed original drawing at hat size (still a jumble: needs
     simplifying into a line drawing first), MICROBIOLOGY enlarged to 4-4.5 mm (layout
     change: Lauren's call), round clock (the small ring sews as an octagon: shorter
     stitches on tight curves), tree edges (lobes round off in the fill: an edge run, N8),

@@ -1841,6 +1841,7 @@ def run(classified: dict, rules: dict, debug_dir: Path | None = None) -> dict:
                              # small solid parts (windows, panels): the gaps between them
                              # are part of the design, so no thread may bridge them
                              "text_row": obj.get("text_row"),
+                             "web": obj.get("web"),
                              "alt": alt,
                              "block": bool(obj.get("block")) or (
                                  obj["kind"] == "fill" and not obj.get("texture")

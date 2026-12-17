@@ -90,7 +90,8 @@ const state = {
   cleanup: null,
   version: null,            // the chosen version
   stitchedFor: null,        // which version/colors the current stitches were made for
-  colors: 6,
+  colors: 6,                // the most thread colors allowed (the user's choice)
+  colorsUsed: null,         // how many the current design really uses
   maxColors: 6,
   sizeIn: null,             // widest side chosen on the Stitches screen (null = screen 1's)
   density: 0,               // softer (-2) .. denser (+2)
@@ -291,6 +292,7 @@ async function setFile(file) {
   state.file = file;
   state.fileStamp = Date.now();
   state.colors = state.maxColors;      // a new picture starts from the default again
+  state.colorsUsed = null;
   state.skipAi = false;
   const img = $('#thumb');
   if (img.src) URL.revokeObjectURL(img.src);
@@ -670,9 +672,11 @@ function showResult() {
   for (const [k, v] of rows) dl.append(el('dt', '', k), el('dd', '', v));
 
   // Show how many colors the design really uses. If it came back with fewer than we allowed,
-  // the picture has no more colors to give, so "+" is switched off.
+  // the picture has no more colors to give, so "+" is switched off. The limit itself stays
+  // as it was: lowered to what this design happened to use (white left as bare fabric, say),
+  // it made the next change squeeze two colors into one (a green area turned black).
   const noMore = s.colors < state.colors;
-  state.colors = s.colors;
+  state.colorsUsed = s.colors;
   $('#colorCount').textContent = String(s.colors);
   $('#fewer').disabled = s.colors <= 1;
   $('#more').disabled = noMore || s.colors >= state.maxColors;
@@ -1714,7 +1718,9 @@ function setupScreen3() {
     box.appendChild(b);
   }
   const changeColors = (delta) => {
-    const n = Math.min(state.maxColors, Math.max(1, state.colors + delta));
+    // "fewer" counts down from what the design uses now, "more" up from the limit
+    const used = state.colorsUsed == null ? state.colors : Math.min(state.colors, state.colorsUsed);
+    const n = Math.min(state.maxColors, Math.max(1, (delta < 0 ? used : state.colors) + delta));
     if (n === state.colors) return;
     change(delta < 0 ? 'Fewer thread colors' : 'More thread colors', () => { state.colors = n; });
   };
@@ -2497,6 +2503,7 @@ async function openProject(id) {
     state.fabric = pr.fabric || state.fabric;
     state.version = st.version || pr.result.default;
     state.colors = st.colors || state.maxColors;
+    state.colorsUsed = null;
     state.sizeIn = st.sizeIn || null;
     state.density = st.density || 0;
     state.inside = st.inside || 'auto';
