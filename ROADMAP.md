@@ -249,7 +249,7 @@ small letters), "Thread ends and trims…" numbers for the whole design, "Stop b
 any part, saved styles (starters plus your own), mirror, repeat in a row, and a grid with
 snap to the millimetre (G).
 
-**The rest built 12-11 overnight (committed, not pushed).** Training notes: diary entry
+**The rest built 12-11 overnight (pushed).** Training notes: diary entry
 12-11 0025. In: curve points in the pen and in "Fix an edge" (right-click = a curve point),
 "Move it", "Centre side to side / up and down", "Line up with others" (Shift-click parts:
 line up six ways or space evenly), guides from the View menu that points and parts snap to,
@@ -274,12 +274,12 @@ ruler, box-selecting stitches, "make the same size", panning while a tool is ope
    **Built 12-10 night (pushed 2af26f2).**
 3. Less pull compensation on a side that sits on an earlier colour (Wilcom 2026).
    **Built 12-10 night (pushed 2af26f2):** worked out point by point along every edge.
-   **Also 12-11 overnight (committed, not pushed):** a fill now reaches about half-way
+   **Also 12-11 overnight (pushed):** a fill now reaches about half-way
    under a satin border (65 % on knits, 85 % on fleece and towels; at most 2 mm, never to
    the border's outer edge; two fills sharing a border never stack under it).
 4. Lettering power: text on arcs and shapes, monogram templates, centre-out caps (we have
    that last one), a minimum size for every font.
-   **Built 12-11 overnight (committed, not pushed):** "Add words" has a Layout choice:
+   **Built 12-11 overnight (pushed):** "Add words" has a Layout choice:
    straight, arched over, arched under, round a circle (top and bottom words), and two
    monogram layouts. A ring shows where round words will sit before you click. Words
    smaller than their style sews cleanly on the fabric get a plain warning (and still
@@ -299,7 +299,7 @@ ruler, box-selecting stitches, "make the same size", panning while a tool is ope
    runs 2 mm under the later one and has no border along the join. Still to do: a
    Silhouette (DXF) cut file, the satin border shifted further onto the fabric.
 6. Splitting big designs over several hoopings.
-   **Built 12-11 overnight (committed, not pushed):** a design too big for the largest hoop
+   **Built 12-11 overnight (pushed):** a design too big for the largest hoop
    (up to 20 in now) is split automatically into the fewest hoopings of that hoop. Parts that
    fit stay whole; the rest are cut inside the overlap, never through a letter, with a small
    stitch overlap at the cut. Each file ends (and the next begins) with two pink crosses for
@@ -307,7 +307,7 @@ ruler, box-selecting stitches, "make the same size", panning while a tool is ope
    an extra hooping only sews a thin strip, it offers a slightly smaller size. Still to do:
    show the hoop areas on the Stitches screen, choose a smaller hoop, multi-position hoops.
 7. Picture clean-up: an area closed in by a black outline becomes one colour.
-   **Built 12-11 overnight (committed, not pushed):** cartoon-style pictures with a dark
+   **Built 12-11 overnight (pushed):** cartoon-style pictures with a dark
    outline get one colour per closed-in area: soft and hard-edged shading, blends and specks
    join the area's main colour; a sharp second colour (cheeks) stays. A tick box on the
    Stitches step turns it off. Still to do: coloured or white outlines.
@@ -327,48 +327,48 @@ Legacy rule sheet". Compared with the app: 49 rules already done, 29 done differ
 missing. The changes, in order, one round each:
 
 1. Free ends of satins sewn short for push (the fabric spreads them back).
-   **Built 12-12 (committed, not pushed).**
+   **Built 12-12 (pushed).**
 2. Satins at least 1 mm wide, thin satins tilted, points run out to their tips.
-   **Built 12-12 (committed, not pushed):** stitches across a column narrower than 1 mm
+   **Built 12-12 (pushed):** stitches across a column narrower than 1 mm
    are tilted until each is 1 mm long; a shape that thins to a point past the satin gets
    a run out to the tip and back; small letters' narrow satin is at least 1 mm.
 3. Extra underlay under satin joins (T bars, where two strokes meet).
-   **Built 12-14 for lettering (committed, not pushed):** where a letter stroke 2 mm or
+   **Built 12-14 for lettering (pushed):** where a letter stroke 2 mm or
    wider tucks under another (H, A crossbars, E's middle arm, R's bowl and leg), a 6-point
    zigzag across the seam is sewn first, under both strokes. Still to do: traced shapes
    (their tucked columns must first be sewn before the column over them).
 4. Fill underlay rows at least 3 mm apart, and a little off square on knits; no edge-run
    underlay on knits and soft hats.
-   **Built 12-14 (committed, not pushed):** fill underlay rows 3 / 3.5 / 4 mm apart
+   **Built 12-14 (pushed):** fill underlay rows 3 / 3.5 / 4 mm apart
    (heavy / medium-heavy / medium, were 2.5 / 3 / 3.5); on knits (T-shirt, polo, hoodie,
    fleece, beanie) the fill underlay is turned 15 degrees off square, away from the knit's
    up-and-down lines; on knits and soft hats satins get a zigzag underlay (two crossing
    passes on wide columns) instead of edge runs. Fill edge runs stay (the same channel
    uses them on sweatshirts to hold the area). New "Zigzag only" choice in a part's settings.
 5. Pull compensation without the extra width term.
-   **Built 12-14 (committed, not pushed):** satins get the fabric's own pull allowance per
+   **Built 12-14 (pushed):** satins get the fabric's own pull allowance per
    side (a 4 mm cotton satin sews 4.4 mm, as in Embroidery Legacy's file; was 4.8). Only
    satins wider than 5 mm get more, 0.05 mm per side for each mm wider, at most 0.5.
 6. Line-art satins at least 1.3 mm, main outlines 1.5-2 mm.
-   **Built 12-14 (committed, not pushed):** outline-web satins at least 1.3 mm (was 1.1);
+   **Built 12-14 (pushed):** outline-web satins at least 1.3 mm (was 1.1);
    in a drawing that encloses something, the lines round its outside at least 1.5 mm.
    Crowded lines still drop to running stitch. A lone line keeps its width.
 7. Ties a stitch or two inside a shape, never at a tip.
-   **Built 12-14 (committed, not pushed):** the thread goes back over the last stitch or
+   **Built 12-14 (pushed):** the thread goes back over the last stitch or
    two (at most 2 mm) to where more of the part is round it, and ties off there.
 8. Lighter underlay for satins sewn on top of an earlier fill.
-   **Built 12-15 (committed, not pushed):** a satin or fill lying at least 80% on solid
+   **Built 12-15 (pushed 12-15):** a satin or fill lying at least 80% on solid
    stitching sewn before it gets no underlay (wide satins keep a centre run); the user's
    own underlay choice wins. Rare on the bench, because shapes are cut out from under
    each other; it matters for parts layered by hand.
 9. Fill direction at least 15 degrees off the satins on top; round sharp fill points.
-   **Built 12-15 (committed, not pushed):** where many satin stitches lying on a fill run
+   **Built 12-15 (pushed 12-15):** where many satin stitches lying on a fill run
    within 15 deg of its rows, the fill takes its other angle (only between angles that
    need the same number of sections). Fill points sharper than 60 deg are rounded
    (0.3 mm), never splitting a part or adding a trim; lettering is left as it is.
 10. Later: centred start on flat designs, appliqué cover stitch after inner details, wider
     letter spacing when lettering is outlined, trims per 1,000 stitches in the check.
-    **Built 12-15 (committed, not pushed):** the check warns at 20+ trims and more than 10
+    **Built 12-15 (pushed 12-15):** the check warns at 20+ trims and more than 10
     per 1,000 stitches (production files: median 3, upper quarter 5.4); an appliqué's
     border sews after the details inside it, the trim stop moving before the details.
     Not done: the centred start (it changes the order of every design; needs its own
@@ -379,7 +379,7 @@ missing. The changes, in order, one round each:
 Rounds 1-10 changed sewing details a customer can't see on screen. From here each round
 must change what the finished design looks like, shown in a before/after picture.
 
-11. Serif wordmarks at hat size keep their look. **Built 12-15 (committed, not pushed):**
+11. Serif wordmarks at hat size keep their look. **Built 12-15 (pushed 12-17):**
     traced serif words are recognised by the little feet on their stems (the old check was
     fooled by E's and S's, so a serif TENNESSEE was retyped as plain block letters); from
     5 to 8 mm cap height serif letters get flared stem ends, an E's serifs on the left and
@@ -390,7 +390,7 @@ must change what the finished design looks like, shown in a before/after picture
     out lines whose centres are under 1.5 mm apart (it took the tower's own uprights out
     of the faithful drawing and didn't clear the bold one).
 12. A serif wordmark at hat size is sewn in the logo's OWN letters (Lauren on round 11:
-    "still not right" - "all of it"). **Built 12-15 (committed, not pushed):** each
+    "still not right" - "all of it"). **Built 12-15 (pushed 12-17):** each
     retyped letter is moved and widened onto its traced letter, then every satin stroke
     takes the traced stroke's middle and edges (thick stems, thin arms and hairlines, the
     S's swell, square serif feet), less what the pull allowance adds back; letters keep
@@ -398,7 +398,7 @@ must change what the finished design looks like, shown in a before/after picture
     hat size" rules 1-6 (weight, stress, serifs and letter widths make a font look like
     itself). Serif wordmarks only: fitted small block text only gained trims.
 13. A line-art building at hat size keeps its drawing's look (Lauren: "Yes, the
-    building"). **Built 12-15 (committed, not pushed):** training "Building at hat size"
+    building"). **Built 12-15 (pushed 12-17):** training "Building at hat size"
     (rules N1-N9). Walls with a small step stay upright with a square step
     (`geometry.stairs`; the tower tops had turned into points); a level or upright line
     runs straight past a junction something hangs off (`linenet._through_lines`: the V
@@ -409,7 +409,7 @@ must change what the finished design looks like, shown in a before/after picture
     2-4 times over as wide as it sews (a bean shows 0.6-0.8 mm, N1), so lines no longer
     look half their weight on screen.
 14. A logo set on a photo (Lauren's cougar "L" on a faded picture of the field, 12-17:
-    "Yes, fix that next"). **Built 12-17 (committed, not pushed):** training "Logo on a
+    "Yes, fix that next"). **Built 12-17 (pushed 12-17):** training "Logo on a
     photo" (N1-N26). `intake.photo_backdrop`: the backdrop's colours are learnt from the
     picture's edge; what joins up with the edge in those colours is backdrop, what stands
     out and stays clear of the edge is the logo (white inside it kept; a grainy gap showing
@@ -421,7 +421,7 @@ must change what the finished design looks like, shown in a before/after picture
     change that asks to leave something out may drop words without a false warning; the
     clean-up step says "We left out the photo behind your design."
 15. A mascot's bold outlines sewn as they were drawn (Lauren 12-17: "improve the
-    program"; the cougar at 3.5 in). **Built 12-17 (committed, not pushed):** training
+    program"; the cougar at 3.5 in). **Built 12-17 (pushed 12-17):** training
     "Mascot outlines" (O1-O9; articles and help pages, the YouTube transcript tool was
     broken). A colour drawn as bold lines of varying width round other colours' areas
     ("drawn ink": line at least 1.3 mm, thick parts 1.6x the thin parts) is no longer

@@ -4,9 +4,15 @@ The one shared to-do list for this project. **Every time Lauren sends a message,
 page**: add what she asked for, move finished items to Done, and note anything waiting on
 her. Edit items in place (this page is shared, unlike diary entries). Newest Done at the top.
 
-Last updated: 2026-12-17 evening (round 15, mascot outlines, built)
+Last updated: 2026-12-17 2135 (rounds 11-15 pushed)
 
 ## Waiting on Lauren
+- **Rounds 11-15 are pushed (12-17 2135, Lauren: "Push it").** Run `start.bat` to update,
+  then open the cougar from "Pick up where you left off" (left chest): the black outlines
+  should be clean, about 12 trims, "Ready to sew". Also worth a look: the Tennessee logo
+  at hat size (lettering in the logo's own letters, the building), and a logo set on a
+  photo. Waiting on her: does the cougar look right; a test sew-out; satin or plain stitch
+  on the building's solid parts; what next (ROADMAP 16).
 - [ ] 12-15: Lauren on round 11: "still not right" - "all of it". Round 12 built and
       committed locally, not pushed: TENNESSEE at hat size is now sewn in the logo's own
       letters (thick uprights, square feet, clear gaps, no threads between letters).
@@ -38,8 +44,9 @@ Last updated: 2026-12-17 evening (round 15, mascot outlines, built)
       solid black filled, clean joints, one connected path). Cougar at 3.5 in in the app:
       38 trims -> 12, "Ready to sew". Also fixed: the thread-colour limit getting stuck
       low (her green L turning black). Picture: `sew-out test/Mascot outlines - before
-      and now.png`. Waiting on her: does the cougar look right now; push rounds 11-15?;
-      satin question; next round (see ROADMAP 16).
+      and now.png`. Waiting on her: does the cougar look right now; satin question; next
+      round (see ROADMAP 16). 12-17 2135: Lauren "Push it" - rounds 11-15 pushed
+      (9bf8434..8a54a94).
 - Embroidery Legacy rounds 1-10 and the VP3 fix are pushed (12-15): run `start.bat` to
   update. They are sewing fixes (ties, underlay, pull, satin widths, appliqué order) that
   show in a sew-out more than on screen; a test sew-out of the Tennessee logo at hat size
